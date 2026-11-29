@@ -127,18 +127,6 @@ def main() -> None:
     p.add_argument("name")
     p.add_argument("--plate", help="build plate key (e.g. textured, smooth)")
 
-    p = sub.add_parser("render", help="headless Blender studio render (hero shot, exploded, or turntable)")
-    p.add_argument("name")
-    p.add_argument("--exploded", action="store_true", help="separate multi-part STLs along +Z")
-    p.add_argument("--turntable", action="store_true", help="render a 360° turntable video (requires ffmpeg)")
-    p.add_argument("--color", default="#2b2e33", help='material hex color (default: "#2b2e33")')
-    p.add_argument("--transparent", action="store_true", help="transparent PNG background (no floor)")
-    p.add_argument("--engine", choices=("cycles", "eevee"), default="cycles", help="Blender render engine")
-    p.add_argument("--samples", type=int, default=64, help="Cycles sample count (default: 64)")
-    p.add_argument("--width", type=int, default=1920, help="output width in px (default: 1920)")
-    p.add_argument("--height", type=int, default=1080, help="output height in px (default: 1080)")
-    p.add_argument("--frames", type=int, default=36, help="turntable frame count (default: 36)")
-
     p = sub.add_parser("serve", help="start a local Forge Hub + offline 3D preview server")
     p.add_argument("--lan", action="store_true", help="bind 0.0.0.0 for LAN devices (Apple TV / phones)")
     p.add_argument("--port", type=int, default=8590, help="HTTP port (default: 8590)")
@@ -154,6 +142,12 @@ def main() -> None:
 
     p = sub.add_parser("list", help="list projects or versions of a project on the Hub")
     p.add_argument("project", nargs="?")
+
+    p = sub.add_parser("delete", help="delete one or more projects (or versions) from the Hub")
+    p.add_argument("targets", nargs="+", help="project name(s) or glob pattern(s), e.g. 'test-*'")
+    p.add_argument("--version", "-v", dest="versions", nargs="+", help="delete specific version(s) of a single project")
+    p.add_argument("-y", "--yes", action="store_true", help="skip interactive confirmation")
+    p.add_argument("--dry-run", action="store_true", help="preview what would be deleted without deleting")
 
     sub.add_parser("status", help="show status of all configured printers on the Hub")
 
@@ -199,22 +193,6 @@ def main() -> None:
             sys.exit("No slicer configured (slicer.backend = 'none' in config.toml).")
         out = slicer.slice_project(args.name, args.plate)
         print(f"Sliced: {out}")
-    elif args.cmd == "render":
-        from forge.render import render_studio
-
-        out = render_studio(
-            args.name,
-            exploded=args.exploded,
-            turntable=args.turntable,
-            color=args.color,
-            transparent=args.transparent,
-            engine=args.engine,
-            samples=args.samples,
-            width=args.width,
-            height=args.height,
-            frames=args.frames,
-        )
-        print(f"Rendered: {out}")
     elif args.cmd == "serve":
         from forge.serve import serve
 
@@ -223,6 +201,8 @@ def main() -> None:
         hub.push(args.name, args.note, args.color, args.plate, preview=args.preview, force=args.force)
     elif args.cmd == "list":
         hub.list_projects(args.project)
+    elif args.cmd == "delete":
+        hub.delete_projects(args.targets, versions=args.versions, yes=args.yes, dry_run=args.dry_run)
     elif args.cmd == "status":
         status()
     elif args.cmd == "print":

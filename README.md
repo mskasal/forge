@@ -26,7 +26,7 @@ Describe a physical part to Claude Code, Antigravity, Gemini CLI, Codex, Cursor,
 
 ### Interactive 360° Assembly Cockpit & Voice Revisions (`v0.3.0`)
 - **Assembly ↔ Print Plate preview (Web & Apple TV):** Every multi-part `forge push` generates `assembly.json` (auto bottom-up Z-axis or authored via `forge.assembly`). Play step-by-step assembly (`0.25×`–`2×`), orbit freely 360° during playback, toggle **X-Ray** / individual parts, transition smoothly to **Print Plate** (Z=0 with flip-to-print rotations), and click **Print…** on the same screen.
-- **In-browser video capture:** Record a free-orbit video (**`● Rec`**) or an automated **`360° Clip`** directly from the WebGL canvas (MP4/WebM, zero backend load) — plus optional headless Blender Cycles studio renders (`forge render`).
+- **In-browser video capture:** Record a free-orbit video (**`● Rec`**) or an automated **`360° Clip`** directly from the WebGL canvas (MP4/WebM, zero backend load).
 - **Session-bound voice revisions (LAN-only):** Dictate changes from Apple TV (`Hold Siri & speak to revise…`) or LAN Web Preview (`🎤 Revise`) straight into your active AI coding-agent chat session via `forge wait-revision <project>` — full conversation context preserved, never printing autonomously.
 
 ---

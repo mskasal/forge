@@ -167,6 +167,8 @@ def test_remote_read_only_enforces_web_token_identity_and_route_allowlist(tmp_pa
         headers={**email_hdr, **_auth("tok-owner")},
         json={"prompt": "remote attempt"},
     ).status_code == 403
+    assert remote.delete("/projects/case", headers={**email_hdr, **_auth("tok-web")}).status_code == 403
+    assert remote.delete("/projects/case/versions/v1", headers={**email_hdr, **_auth("tok-owner")}).status_code == 403
 
 
 def test_revisions_queue_lan_permissions_and_lifecycle(hub_client):
@@ -217,3 +219,32 @@ def test_revisions_queue_lan_permissions_and_lifecycle(hub_client):
     assert r_done.status_code == 200
     assert r_done.json()["status"] == "done"
     assert r_done.json()["result_version"] == 2
+
+
+def test_delete_version_and_project_lan_only(hub_client):
+    _, client = hub_client
+    for note in ("v1", "v2"):
+        r = client.post(
+            "/projects/scratch/versions",
+            headers=_auth("tok-owner"),
+            files=[("files", ("part.stl", b"solid p\nendsolid p\n", "application/octet-stream"))],
+            data={"note": note},
+        )
+        assert r.status_code == 201
+
+    # Read-only web token MUST be rejected (403)
+    assert client.delete("/projects/scratch/versions/v1", headers=_auth("tok-web")).status_code == 403
+    assert client.delete("/projects/scratch", headers=_auth("tok-web")).status_code == 403
+
+    # Delete a single version
+    r_del_v = client.delete("/projects/scratch/versions/1", headers=_auth("tok-owner"))
+    assert r_del_v.status_code == 200
+    assert r_del_v.json() == {"deleted": True, "project": "scratch", "version": 1, "remaining_versions": 1}
+
+    # Delete whole project
+    r_del_p = client.delete("/projects/scratch", headers=_auth("tok-owner"))
+    assert r_del_p.status_code == 200
+    assert r_del_p.json() == {"deleted": True, "project": "scratch", "versions_removed": 1}
+
+    # Second delete returns 404
+    assert client.delete("/projects/scratch", headers=_auth("tok-owner")).status_code == 404

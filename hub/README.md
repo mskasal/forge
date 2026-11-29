@@ -32,8 +32,8 @@ chmod 600 hub/config/tokens hub/config/hub.toml
 | `agent` | Yes | Yes | Read/status only | **No (403)** | Only with single-use `--code` | **No (403)** |
 | `web` | Yes | **No (403)** | **No (403)** | **No (403)** | **No (403)** | Yes (GET-only) |
 
-### Interactive Assembly & LAN Revision Queue
-- Versions containing `assembly.json` unlock the **`Assembly` / `Print Plate`** toggle, step-by-step playback (`0.25×`–`2×`), **X-Ray**, per-part visibility toggles, and browser video capture (**`● Rec`** / **`360° Clip`**) in `/preview`.
+### Interactive Anatomy & LAN Revision Queue
+- Versions containing `assembly.json` (v1 or v2) unlock the **`Anatomy` / `Print Plate`** toggle, step-by-step playback (`0.25×`–`2×`) with focused X-Ray, step fit badges/notes, static readouts, interactive **mechanism controls** (rotate/slide sliders with Reset), global **X-Ray**, per-part visibility toggles, and browser video capture (**`● Rec`** / **`360° Clip`**) in `/preview`.
 - On LAN, `owner` and `appletv` tokens can submit voice/text revision prompts (`POST /projects/<name>/revisions`), which the Hub queues and broadcasts over SSE to an active workstation chat session running `forge wait-revision <name>`. Revision endpoints are strictly blocked remotely (`403`).
 
 ### 2. Start the Hub

@@ -1,17 +1,18 @@
-"""Assembly animation & print-plate transform metadata (`assembly.json`).
+"""Assembly animation, Anatomy mode & print-plate transform metadata (`assembly.json`).
 
 Generates a lightweight, CAD-space (Z-up, mm) JSON manifest consumed identically by:
 - Forge Hub Web Preview (Three.js, `model.glb`)
 - Forge Apple TV app (RealityKit, `model.usdz`)
-- Optional Blender assembly renderer
 
-CAD scripts can author explicit steps with `write_assembly(...)`, or let `forge push`
-auto-generate a bottom-up Z-axis assembly + `arrange_plate()` bed layout automatically.
+CAD scripts can author explicit steps, mechanism controls, and readouts with
+`write_assembly(...)`, or let `forge push` auto-generate a bottom-up Z-axis
+assembly + `arrange_plate()` bed layout automatically.
 """
 
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -34,6 +35,8 @@ class AssemblyStep:
     rotate_deg: tuple[float, float, float] = (0.0, 0.0, 0.0)
     pivot_mm: tuple[float, float, float] = (0.0, 0.0, 0.0)
     plate: dict[str, Any] | None = None
+    note: str | None = None
+    fit_badge: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
@@ -46,6 +49,85 @@ class AssemblyStep:
         }
         if self.plate is not None:
             out["plate"] = self.plate
+        if self.note is not None:
+            out["note"] = self.note
+        if self.fit_badge is not None:
+            out["fit_badge"] = self.fit_badge
+        return out
+
+
+@dataclass(frozen=True)
+class MechanismControl:
+    """Interactive Anatomy-mode mechanism control (rotate hinge or slide drawer)."""
+
+    id: str
+    label: str
+    part: str
+    kind: str = "rotate"
+    axis: tuple[float, float, float] = (1.0, 0.0, 0.0)
+    pivot_mm: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    min: float = 0.0
+    max: float = 90.0
+    default: float = 0.0
+    unit: str | None = None
+    note: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.id or not self.id.strip():
+            raise ValueError("MechanismControl.id must be a non-empty string")
+        if not self.part or not self.part.strip():
+            raise ValueError("MechanismControl.part must be a non-empty string")
+        if self.kind not in ("rotate", "slide"):
+            raise ValueError(f"MechanismControl.kind must be 'rotate' or 'slide', got {self.kind!r}")
+        if len(self.axis) != 3:
+            raise ValueError(f"MechanismControl.axis must have 3 elements, got {len(self.axis)}")
+        norm = math.sqrt(sum(float(v) ** 2 for v in self.axis))
+        if norm == 0.0:
+            raise ValueError("MechanismControl.axis must be a non-zero vector")
+        if len(self.pivot_mm) != 3:
+            raise ValueError(f"MechanismControl.pivot_mm must have 3 elements, got {len(self.pivot_mm)}")
+        if float(self.max) <= float(self.min):
+            raise ValueError(f"MechanismControl.max ({self.max}) must be > min ({self.min})")
+        if not (float(self.min) <= float(self.default) <= float(self.max)):
+            raise ValueError(
+                f"MechanismControl.default ({self.default}) must be within [{self.min}, {self.max}]"
+            )
+
+    def to_dict(self) -> dict[str, Any]:
+        norm = math.sqrt(sum(float(v) ** 2 for v in self.axis))
+        axis_norm = [round(float(v) / norm, 4) + 0.0 for v in self.axis]
+        out: dict[str, Any] = {
+            "id": self.id,
+            "label": self.label,
+            "part": self.part,
+            "kind": self.kind,
+            "axis": axis_norm,
+            "pivot_mm": [round(float(v), 3) + 0.0 for v in self.pivot_mm],
+            "min": round(float(self.min), 3) + 0.0,
+            "max": round(float(self.max), 3) + 0.0,
+            "default": round(float(self.default), 3) + 0.0,
+            "unit": self.unit if self.unit is not None else ("°" if self.kind == "rotate" else "mm"),
+        }
+        if self.note is not None:
+            out["note"] = self.note
+        return out
+
+
+@dataclass(frozen=True)
+class AnatomyReadout:
+    """Compact key/value engineering readout shown in Anatomy mode."""
+
+    label: str
+    value: str
+    detail: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "label": self.label,
+            "value": self.value,
+        }
+        if self.detail is not None:
+            out["detail"] = self.detail
         return out
 
 
@@ -165,8 +247,10 @@ def write_assembly(
     parts: dict[str, Shape] | None = None,
     plate_gap_mm: float = 8.0,
     plate_rotations: dict[str, tuple[float, float, float]] | None = None,
+    controls: list[MechanismControl | dict[str, Any]] | None = None,
+    readouts: list[AnatomyReadout | dict[str, Any]] | None = None,
 ) -> Path:
-    """Write an explicit `assembly.json` into `folder`, optionally auto-filling plate transforms."""
+    """Write an explicit `assembly.json` v2 into `folder`, optionally auto-filling plate transforms."""
     plate_map = (
         compute_plate_transforms(parts, gap=plate_gap_mm, rotations=plate_rotations)
         if parts
@@ -184,13 +268,54 @@ def write_assembly(
             d["plate"] = plate_map[d["part"]]
         serialized.append(d)
 
-    spec = {
-        "version": 1,
+    spec: dict[str, Any] = {
+        "version": 2,
         "units": "mm",
         "up_axis": "Z",
         "plate_mm": [round(float(v), 1) for v in fdm.current().build],
         "steps": serialized,
     }
+
+    if controls is not None:
+        step_parts = {str(d["part"]) for d in serialized}
+        seen_ids: set[str] = set()
+        serialized_controls: list[dict[str, Any]] = []
+        for ctrl in controls:
+            if isinstance(ctrl, MechanismControl):
+                obj = ctrl
+            else:
+                raw = dict(ctrl)
+                obj = MechanismControl(
+                    id=str(raw.get("id", "")),
+                    label=str(raw.get("label", "")),
+                    part=str(raw.get("part", "")),
+                    kind=str(raw.get("kind", "rotate")),
+                    axis=tuple(raw.get("axis", (1.0, 0.0, 0.0))),  # type: ignore[arg-type]
+                    pivot_mm=tuple(raw.get("pivot_mm", (0.0, 0.0, 0.0))),  # type: ignore[arg-type]
+                    min=float(raw.get("min", 0.0)),
+                    max=float(raw.get("max", 90.0)),
+                    default=float(raw.get("default", 0.0)),
+                    unit=raw.get("unit"),
+                    note=raw.get("note"),
+                )
+            if obj.id in seen_ids:
+                raise ValueError(f"Duplicate MechanismControl id: {obj.id!r}")
+            seen_ids.add(obj.id)
+            cd = obj.to_dict()
+            if step_parts and cd["part"] not in step_parts:
+                raise ValueError(
+                    f"MechanismControl {cd['id']!r} references unknown part "
+                    f"{cd['part']!r}; known parts: {sorted(step_parts)}"
+                )
+            serialized_controls.append(cd)
+        spec["controls"] = serialized_controls
+
+    if readouts is not None:
+        spec["readouts"] = [
+            r.to_dict() if isinstance(r, AnatomyReadout) else dict(r)
+            for r in readouts
+        ]
+
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / ASSEMBLY_FILENAME
     out.write_text(json.dumps(spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

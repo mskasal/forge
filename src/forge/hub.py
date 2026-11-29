@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import mimetypes
 import sys
@@ -159,3 +160,81 @@ def list_projects(project: str | None = None) -> None:
     else:
         for p in _request("GET", "/projects"):
             print(f"{p['name']}: latest v{p['latest']} ({p['versions']} versions)")
+
+
+def _has_glob(pattern: str) -> bool:
+    return any(ch in pattern for ch in "*?[")
+
+
+def delete_projects(
+    targets: list[str],
+    *,
+    versions: list[str] | None = None,
+    yes: bool = False,
+    dry_run: bool = False,
+) -> list[dict]:
+    """Delete one or more Hub projects (supporting globs) or specific versions of one project."""
+    if not targets:
+        sys.exit("Specify at least one project name or glob pattern (e.g. `forge delete test-*`).")
+
+    existing = {p["name"]: p for p in _request("GET", "/projects")}
+    matched: list[str] = []
+    missing: list[str] = []
+    for raw in targets:
+        pat = raw.strip().lower()
+        if not pat:
+            continue
+        if _has_glob(pat):
+            hits = sorted(name for name in existing if fnmatch.fnmatchcase(name, pat))
+            if not hits:
+                missing.append(pat)
+            for h in hits:
+                if h not in matched:
+                    matched.append(h)
+        else:
+            if pat not in existing:
+                missing.append(pat)
+            elif pat not in matched:
+                matched.append(pat)
+
+    if missing and not matched:
+        sys.exit(f"No matching Hub project(s) found for: {', '.join(missing)}")
+    if missing:
+        print(f"Warning: not found on Hub (skipped): {', '.join(missing)}")
+
+    if versions:
+        if len(matched) != 1:
+            sys.exit("--version can only be used with a single matched project.")
+        proj = matched[0]
+        plan = [(proj, v.lstrip("vV")) for v in versions]
+        summary = [f"{proj} v{v}" for proj, v in plan]
+    else:
+        plan = [(proj, None) for proj in matched]
+        summary = [f"{proj} ({existing[proj]['versions']} versions)" for proj in matched]
+
+    print("Will delete from Hub:")
+    for line in summary:
+        print(f"  - {line}")
+    if dry_run:
+        print("Dry run: nothing deleted.")
+        return []
+
+    if not yes:
+        try:
+            ans = input(f"Delete {len(plan)} item(s)? [y/N] ").strip().lower()
+        except EOFError:
+            ans = ""
+        if ans not in ("y", "yes"):
+            print("Aborted.")
+            return []
+
+    results: list[dict] = []
+    for proj, ver in plan:
+        if ver is None:
+            res = _request("DELETE", f"/projects/{proj}")
+            print(f"Deleted project: {proj} ({res.get('versions_removed', 0)} versions)")
+        else:
+            res = _request("DELETE", f"/projects/{proj}/versions/{ver}")
+            print(f"Deleted version: {proj} v{res.get('version', ver)}")
+        results.append(res)
+    return results

@@ -31,7 +31,7 @@ Before writing geometry for a new part or new component, resolve and confirm in 
 3. **Reuse Forge built-ins first** — never rewrite boilerplate CAD helpers:
    - `forge.styles`: `load`, `shell`, `grille`, `label`, `panel`, `ribs`
    - `forge.layout`: `place_on_bed`, `arrange_plate`
-   - `forge.assembly`: `AssemblyStep`, `write_assembly`, `auto_assembly` (optional explicit assembly motion + print-plate transforms for Web & Apple TV)
+   - `forge.assembly`: `AssemblyStep`, `MechanismControl`, `AnatomyReadout`, `write_assembly`, `auto_assembly` (optional explicit assembly motion, live mechanism controls, anatomy readouts & print-plate transforms for Web & Apple TV)
    - `forge.validate`: `assert_fdm_params`, `assert_clearance`, `print_scan`
    - `forge.mechanisms`: `teardrop_hole`, `pcb_standoff`, `snap_cantilever`, `cantilever_strain`, `usbc_cutout`, `heatset_boss`, `button_plunger`, `light_pipe_channel`, `oring_groove`, `prism_xy`, `prism_yz`
    - `forge.standards`: metric fasteners, heat-set inserts, magnets, bearings, USB/barrel cutouts
@@ -60,7 +60,6 @@ Before writing geometry for a new part or new component, resolve and confirm in 
      ```bash
      forge push <forge-name> --plate textured|smooth -m "what changed"
      ```
-   - **Optional studio visuals (requires Blender):** `forge render <forge-name>` (`--exploded`, `--turntable`, `--transparent`).
 4. **Summarize concisely:** what changed, key outer dimensions, assumptions, print orientation, and (if sliced) estimated time/filament.
 
 ## 5. Printing & Post-Print

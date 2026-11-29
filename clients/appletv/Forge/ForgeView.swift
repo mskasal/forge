@@ -9,6 +9,9 @@ struct ForgeView: View {
     @State private var isPlaying = false
     @State private var playbackSpeed: PlaybackSpeed = .normal
     @State private var asmProgress: Float = 1
+    @State private var mechanismValues: [String: Double] = [:]
+    @State private var activeControlIndex = 0
+    @State private var isTestingMechanism = false
     @State private var inspecting = false
     @State private var revisionText = ""
     @State private var revisionBanner: String?
@@ -52,6 +55,24 @@ struct ForgeView: View {
             viewMode = .assembly
             isPlaying = false
             asmProgress = 1
+            isTestingMechanism = false
+            activeControlIndex = 0
+            mechanismValues = [:]
+        }
+        .onChange(of: forge.assembly) { _, newAssembly in
+            isTestingMechanism = false
+            activeControlIndex = 0
+            if let controls = newAssembly?.controls {
+                mechanismValues = Dictionary(uniqueKeysWithValues: controls.map { ($0.id, $0.defaultValue) })
+            } else {
+                mechanismValues = [:]
+            }
+        }
+        .onChange(of: viewMode) { _, newMode in
+            if newMode == .plate {
+                isPlaying = false
+                isTestingMechanism = false
+            }
         }
         .task(id: isPlaying) {
             guard isPlaying else { return }
@@ -62,6 +83,10 @@ struct ForgeView: View {
                 if asmProgress >= 1 { asmProgress = 0 }
                 try? await Task.sleep(for: .milliseconds(16))
             }
+        }
+        .task(id: isTestingMechanism) {
+            guard isTestingMechanism, let control = activeControl else { return }
+            await animateMechanism(control)
         }
         .fullScreenCover(isPresented: $inspecting) {
             InspectView(
@@ -74,6 +99,8 @@ struct ForgeView: View {
                 isPlaying: $isPlaying,
                 speed: $playbackSpeed,
                 progress: $asmProgress,
+                mechanismValues: mechanismValues,
+                activeMechanismReadout: isTestingMechanism ? activeControlReadout : nil,
                 showsGrid: showsGrid
             )
             .environment(forge)
@@ -139,6 +166,7 @@ struct ForgeView: View {
                             isPlaying: isPlaying,
                             speed: playbackSpeed,
                             progress: asmProgress,
+                            mechanismValues: mechanismValues,
                             showsGrid: showsGrid
                         )
                     }
@@ -192,17 +220,21 @@ struct ForgeView: View {
             .buttonStyle(ViewerButtonStyle())
 
             HStack(spacing: 12) {
-                if let asm = forge.assembly, asm.hasPlate || asm.hasAnimation {
+                if let asm = forge.assembly, asm.hasPlate || asm.hasAnimation || asm.hasControls {
                     if asm.hasPlate {
-                        Button(viewMode == .assembly ? "Assembly" : "Print Plate") {
+                        Button(viewMode.label) {
                             viewMode = viewMode == .assembly ? .plate : .assembly
-                            if viewMode == .plate { isPlaying = false }
+                            if viewMode == .plate {
+                                isPlaying = false
+                                isTestingMechanism = false
+                            }
                         }
                         .buttonStyle(ChipStyle(isSelected: viewMode == .plate))
                     }
                     if asm.hasAnimation {
                         Button {
                             if viewMode == .plate { viewMode = .assembly }
+                            isTestingMechanism = false
                             if !isPlaying && asmProgress >= 0.99 { asmProgress = 0 }
                             isPlaying.toggle()
                         } label: {
@@ -211,6 +243,37 @@ struct ForgeView: View {
                         .buttonStyle(ChipStyle(isSelected: isPlaying))
                         Button(playbackSpeed.label) { playbackSpeed = playbackSpeed.next }
                             .buttonStyle(ChipStyle())
+                    }
+                    if !controls.isEmpty {
+                        Button {
+                            if isTestingMechanism {
+                                isTestingMechanism = false
+                                if let control = activeControl {
+                                    mechanismValues[control.id] = control.defaultValue
+                                }
+                            } else {
+                                viewMode = .assembly
+                                isPlaying = false
+                                asmProgress = 1
+                                isTestingMechanism = true
+                            }
+                        } label: {
+                            Label(
+                                isTestingMechanism ? (activeControlReadout ?? "Testing…") : "Test Mechanism",
+                                systemImage: isTestingMechanism ? "stop.fill" : "gearshape.2.fill"
+                            )
+                        }
+                        .buttonStyle(ChipStyle(isSelected: isTestingMechanism))
+                        if controls.count > 1, let control = activeControl {
+                            Button(control.label) {
+                                if isTestingMechanism {
+                                    isTestingMechanism = false
+                                    mechanismValues[control.id] = control.defaultValue
+                                }
+                                activeControlIndex = (activeControlIndex + 1) % controls.count
+                            }
+                            .buttonStyle(ChipStyle())
+                        }
                     }
                 }
                 ForEach(LightPreset.allCases) { item in
@@ -222,8 +285,78 @@ struct ForgeView: View {
                     .buttonStyle(ChipStyle(isSelected: showsGrid))
             }
             .focusSection()
+
+            if shouldShowAnatomyCard {
+                anatomyInfoCard
+            }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private var anatomyInfoCard: some View {
+        let readouts = forge.assembly?.readouts ?? []
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                Text(activeStep?.displayName ?? "Anatomy")
+                    .font(.headline)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if let badge = activeStepBadge {
+                    Text(badge)
+                        .font(.caption.bold())
+                        .foregroundStyle(.green)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .background(Color.green.opacity(0.16), in: .capsule)
+                }
+                Spacer(minLength: 12)
+                if let readout = activeControlReadout, isTestingMechanism || !controls.isEmpty {
+                    Text(readout)
+                        .font(.callout.monospacedDigit().bold())
+                        .foregroundStyle(isTestingMechanism ? Color.accentColor : Color.secondary)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .background(
+                            (isTestingMechanism ? Color.accentColor.opacity(0.18) : Color.white.opacity(0.08)),
+                            in: .capsule
+                        )
+                }
+            }
+
+            if let note = activeMechanismOrStepNote {
+                Text(note)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+            }
+
+            if !readouts.isEmpty {
+                if activeMechanismOrStepNote != nil {
+                    Divider()
+                }
+                HStack(alignment: .top, spacing: 24) {
+                    ForEach(readouts) { item in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.label)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(item.value)
+                                .font(.callout.monospacedDigit().bold())
+                            if let detail = item.detail, !detail.isEmpty {
+                                Text(detail)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: .rect(cornerRadius: 20))
     }
 
     private var printerCard: some View {
@@ -499,6 +632,86 @@ struct ForgeView: View {
         return "\(base) → \(Int(target.rounded())) °C"
     }
 
+    private var controls: [MechanismControl] {
+        forge.assembly?.controls ?? []
+    }
+
+    private var activeControl: MechanismControl? {
+        guard !controls.isEmpty else { return nil }
+        return controls[activeControlIndex % controls.count]
+    }
+
+    private var activeControlReadout: String? {
+        guard let control = activeControl else { return nil }
+        let value = mechanismValues[control.id] ?? control.defaultValue
+        return "\(control.label) · \(control.formattedValue(value))"
+    }
+
+    private var activeStep: AssemblyStep? {
+        guard let asm = forge.assembly else { return nil }
+        let sorted = asm.steps.sorted { $0.step < $1.step }
+        let animSteps = sorted.filter(\.isAnimated)
+        if !animSteps.isEmpty && asmProgress < 0.999 {
+            let idx = min(animSteps.count - 1, max(0, Int(asmProgress * Float(animSteps.count))))
+            return animSteps[idx]
+        }
+        return sorted.first { ($0.note?.isEmpty == false) || ($0.fitBadge?.isEmpty == false) }
+    }
+
+    private var activeStepNote: String? {
+        guard let note = activeStep?.note, !note.isEmpty else { return nil }
+        return note
+    }
+
+    private var activeStepBadge: String? {
+        guard let badge = activeStep?.fitBadge, !badge.isEmpty else { return nil }
+        return badge
+    }
+
+    private var activeMechanismOrStepNote: String? {
+        if isTestingMechanism, let note = activeControl?.note, !note.isEmpty {
+            return note
+        }
+        return activeStepNote
+    }
+
+    private var shouldShowAnatomyCard: Bool {
+        guard viewMode == .assembly else { return false }
+        let hasReadouts = !(forge.assembly?.readouts?.isEmpty ?? true)
+        return activeStepNote != nil || activeStepBadge != nil || hasReadouts || isTestingMechanism
+    }
+
+    @MainActor
+    private func animateMechanism(_ control: MechanismControl) async {
+        func glide(from start: Double, to end: Double, duration: Double) async -> Bool {
+            guard abs(end - start) > 1e-6 else {
+                mechanismValues[control.id] = end
+                return !Task.isCancelled && isTestingMechanism
+            }
+            let frames = max(1, Int((duration * 60).rounded()))
+            for frame in 1...frames {
+                guard !Task.isCancelled && isTestingMechanism else { return false }
+                let t = Double(frame) / Double(frames)
+                let eased = t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
+                mechanismValues[control.id] = start + (end - start) * eased
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+            mechanismValues[control.id] = end
+            return !Task.isCancelled && isTestingMechanism
+        }
+
+        let start = mechanismValues[control.id] ?? control.defaultValue
+        if await glide(from: start, to: control.min, duration: 0.35),
+           await glide(from: control.min, to: control.max, duration: 1.6) {
+            try? await Task.sleep(for: .milliseconds(350))
+            if !Task.isCancelled && isTestingMechanism {
+                _ = await glide(from: control.max, to: control.defaultValue, duration: 1.4)
+            }
+        }
+        mechanismValues[control.id] = control.defaultValue
+        isTestingMechanism = false
+    }
+
     private var inspectTitle: String {
         forge.selectedMeta.map { "\($0.project) · v\($0.version)" } ?? "Forge"
     }
@@ -523,6 +736,8 @@ private struct InspectView: View {
     @Binding var isPlaying: Bool
     @Binding var speed: PlaybackSpeed
     @Binding var progress: Float
+    let mechanismValues: [String: Double]
+    let activeMechanismReadout: String?
     let showsGrid: Bool
 
     @State private var view = OrbitState()
@@ -545,6 +760,7 @@ private struct InspectView: View {
                 isPlaying: isPlaying,
                 speed: speed,
                 progress: progress,
+                mechanismValues: mechanismValues,
                 showsGrid: showsGrid,
                 labelInset: showHelp ? 140 : 50
             )
@@ -555,6 +771,11 @@ private struct InspectView: View {
                 Text(title).font(.callout.bold())
                 Text("\(viewMode.label) · \(speed.label) · Light: \(preset.label)")
                     .font(.caption2).foregroundStyle(.secondary)
+                if let readout = activeMechanismReadout {
+                    Text(readout)
+                        .font(.caption.monospacedDigit().bold())
+                        .foregroundStyle(Color.accentColor)
+                }
             }
             .padding(.horizontal, 18).padding(.vertical, 10)
             .background(.ultraThinMaterial, in: .rect(cornerRadius: 14))
@@ -566,7 +787,7 @@ private struct InspectView: View {
                     Label("Up/Down: zoom", systemImage: "plus.magnifyingglass")
                     Label("Left/Right: 45°", systemImage: "arrow.left.and.right")
                     Label("Center: reset", systemImage: "scope")
-                    Label(assembly?.hasAnimation == true ? "Play/Pause: assembly" : "Play/Pause: light", systemImage: "playpause")
+                    Label(assembly?.hasAnimation == true ? "Play/Pause: anatomy" : "Play/Pause: light", systemImage: "playpause")
                 }
                 .font(.callout)
                 .padding(.horizontal, 32).padding(.vertical, 16)
