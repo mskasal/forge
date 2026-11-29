@@ -2,6 +2,148 @@ import GameController
 import RealityKit
 import SwiftUI
 
+enum InstrumentTheme: String, CaseIterable, Identifiable, Sendable {
+    case dark, blueprint, paper
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .dark: "Dark"
+        case .blueprint: "Blueprint"
+        case .paper: "Paper"
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .dark: "moon.fill"
+        case .blueprint: "ruler"
+        case .paper: "doc.plaintext"
+        }
+    }
+
+    var next: InstrumentTheme {
+        let all = Self.allCases
+        return all[(all.firstIndex(of: self)! + 1) % all.count]
+    }
+
+    var isLight: Bool { self == .paper }
+
+    var viewportBackground: Color {
+        switch self {
+        case .dark: Color(red: 0x14 / 255.0, green: 0x16 / 255.0, blue: 0x19 / 255.0)
+        case .blueprint: Color(red: 0x0D / 255.0, green: 0x1A / 255.0, blue: 0x2B / 255.0)
+        case .paper: Color(red: 0xF2 / 255.0, green: 0xEE / 255.0, blue: 0xE5 / 255.0)
+        }
+    }
+
+    var accentColor: Color {
+        switch self {
+        case .dark: Color(red: 0xE8 / 255.0, green: 0xA8 / 255.0, blue: 0x38 / 255.0)
+        case .blueprint: Color(red: 0x5E / 255.0, green: 0xC8 / 255.0, blue: 0xFF / 255.0)
+        case .paper: Color(red: 0xC4 / 255.0, green: 0x6D / 255.0, blue: 0x1B / 255.0)
+        }
+    }
+
+    var overlaySurface: Color {
+        switch self {
+        case .dark: Color(red: 0x18 / 255.0, green: 0x1B / 255.0, blue: 0x20 / 255.0).opacity(0.88)
+        case .blueprint: Color(red: 0x0B / 255.0, green: 0x18 / 255.0, blue: 0x29 / 255.0).opacity(0.90)
+        case .paper: Color(red: 0xFA / 255.0, green: 0xF7 / 255.0, blue: 0xF0 / 255.0).opacity(0.94)
+        }
+    }
+
+    var cardSurface: Color {
+        switch self {
+        case .dark: Color(red: 0x18 / 255.0, green: 0x1B / 255.0, blue: 0x20 / 255.0).opacity(0.94)
+        case .blueprint: Color(red: 0x0F / 255.0, green: 0x20 / 255.0, blue: 0x36 / 255.0).opacity(0.94)
+        case .paper: Color(red: 0xF7 / 255.0, green: 0xF3 / 255.0, blue: 0xEA / 255.0).opacity(0.96)
+        }
+    }
+
+    var borderColor: Color {
+        switch self {
+        case .dark: Color.white.opacity(0.14)
+        case .blueprint: Color(red: 0x5E / 255.0, green: 0xC8 / 255.0, blue: 0xFF / 255.0).opacity(0.24)
+        case .paper: Color(red: 0x1E / 255.0, green: 0x1B / 255.0, blue: 0x16 / 255.0).opacity(0.18)
+        }
+    }
+
+    var primaryText: Color {
+        switch self {
+        case .dark: Color(red: 0xF2 / 255.0, green: 0xF3 / 255.0, blue: 0xF5 / 255.0)
+        case .blueprint: Color(red: 0xE8 / 255.0, green: 0xF4 / 255.0, blue: 0xFF / 255.0)
+        case .paper: Color(red: 0x1A / 255.0, green: 0x18 / 255.0, blue: 0x15 / 255.0)
+        }
+    }
+
+    var secondaryText: Color {
+        switch self {
+        case .dark: Color(red: 0xA3 / 255.0, green: 0xAB / 255.0, blue: 0xB6 / 255.0)
+        case .blueprint: Color(red: 0x8F / 255.0, green: 0xB8 / 255.0, blue: 0xDA / 255.0)
+        case .paper: Color(red: 0x56 / 255.0, green: 0x50 / 255.0, blue: 0x46 / 255.0)
+        }
+    }
+
+    var badgeBackground: Color {
+        switch self {
+        case .dark: Color.white.opacity(0.08)
+        case .blueprint: Color(red: 0x5E / 255.0, green: 0xC8 / 255.0, blue: 0xFF / 255.0).opacity(0.12)
+        case .paper: Color(red: 0x1A / 255.0, green: 0x18 / 255.0, blue: 0x15 / 255.0).opacity(0.08)
+        }
+    }
+
+    var fitBadgeColor: Color {
+        switch self {
+        case .dark: Color(red: 0x4E / 255.0, green: 0xC9 / 255.0, blue: 0x7A / 255.0)
+        case .blueprint: Color(red: 0x5E / 255.0, green: 0xE6 / 255.0, blue: 0xB8 / 255.0)
+        case .paper: Color(red: 0x1F / 255.0, green: 0x7A / 255.0, blue: 0x4C / 255.0)
+        }
+    }
+
+    var gridMinorColor: UIColor {
+        switch self {
+        case .dark: UIColor(red: 0.16, green: 0.18, blue: 0.21, alpha: 1)
+        case .blueprint: UIColor(red: 0.11, green: 0.23, blue: 0.37, alpha: 1)
+        case .paper: UIColor(red: 0.80, green: 0.77, blue: 0.71, alpha: 1)
+        }
+    }
+
+    var gridMajorColor: UIColor {
+        switch self {
+        case .dark: UIColor(red: 0.27, green: 0.30, blue: 0.34, alpha: 1)
+        case .blueprint: UIColor(red: 0.20, green: 0.42, blue: 0.62, alpha: 1)
+        case .paper: UIColor(red: 0.64, green: 0.61, blue: 0.55, alpha: 1)
+        }
+    }
+
+    var gridPlateColor: UIColor {
+        switch self {
+        case .dark: UIColor(red: 0.64, green: 0.50, blue: 0.26, alpha: 1)
+        case .blueprint: UIColor(red: 0.37, green: 0.78, blue: 1.0, alpha: 1)
+        case .paper: UIColor(red: 0.42, green: 0.38, blue: 0.33, alpha: 1)
+        }
+    }
+
+    var xAxisColor: UIColor {
+        isLight
+            ? UIColor(red: 0.76, green: 0.22, blue: 0.20, alpha: 1)
+            : UIColor(red: 0.85, green: 0.30, blue: 0.30, alpha: 1)
+    }
+
+    var yAxisColor: UIColor {
+        isLight
+            ? UIColor(red: 0.18, green: 0.56, blue: 0.28, alpha: 1)
+            : UIColor(red: 0.35, green: 0.75, blue: 0.40, alpha: 1)
+    }
+
+    var zAxisColor: UIColor {
+        isLight
+            ? UIColor(red: 0.20, green: 0.40, blue: 0.78, alpha: 1)
+            : UIColor(red: 0.35, green: 0.55, blue: 0.95, alpha: 1)
+    }
+}
+
 enum LightPreset: String, CaseIterable, Identifiable {
     case studio, top, side, camera, flat
     var id: String { rawValue }
@@ -116,6 +258,7 @@ struct ForgeModelView: View {
     let file: URL?
     let orbit: OrbitState
     let preset: LightPreset
+    var theme: InstrumentTheme = .dark
     var assembly: AssemblySpec? = nil
     var viewMode: ViewMode = .assembly
     var isPlaying: Bool = false
@@ -130,34 +273,38 @@ struct ForgeModelView: View {
     @State private var size: SIMD3<Float>?
 
     var body: some View {
-        RealityView { content in
-            content.camera = .virtual
-            content.add(scene.root)
-        } update: { _ in
-            scene.applyAssembly(spec: assembly, mode: viewMode, progress: progress, mechanismValues: mechanismValues)
-            scene.apply(orbit: orbit, preset: preset, showsGrid: showsGrid)
+        ZStack {
+            theme.viewportBackground
+            RealityView { content in
+                content.camera = .virtual
+                content.add(scene.root)
+            } update: { _ in
+                scene.applyAssembly(spec: assembly, mode: viewMode, progress: progress, mechanismValues: mechanismValues)
+                scene.apply(orbit: orbit, preset: preset, showsGrid: showsGrid, theme: theme)
+            }
         }
         .task(id: file) {
             loadError = nil
             size = nil
-            guard let file else { scene.setModel(nil); return }
+            guard let file else { scene.setModel(nil, theme: theme); return }
             do {
                 let entity = try await Entity(contentsOf: file)
-                size = scene.setModel(entity)
+                size = scene.setModel(entity, theme: theme)
                 scene.applyAssembly(spec: assembly, mode: viewMode, progress: progress, mechanismValues: mechanismValues)
-                scene.apply(orbit: orbit, preset: preset, showsGrid: showsGrid)
+                scene.apply(orbit: orbit, preset: preset, showsGrid: showsGrid, theme: theme)
             } catch {
                 loadError = "Failed to load model."
             }
         }
         .overlay {
             if let loadError {
-                Label(loadError, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
+                Label(loadError, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(theme.secondaryText)
             }
         }
         .overlay(alignment: .bottomLeading) {
             if showsGrid, let size {
-                SizeLabel(size: size, gridStep: ForgeGrid.minorStep(for: size))
+                SizeLabel(size: size, gridStep: ForgeGrid.minorStep(for: size), theme: theme)
                     .padding(.leading, 20)
                     .padding(.bottom, labelInset)
             }
@@ -168,14 +315,41 @@ struct ForgeModelView: View {
 private struct SizeLabel: View {
     let size: SIMD3<Float>
     let gridStep: Float
+    let theme: InstrumentTheme
 
     var body: some View {
         let mm = { (m: Float) in (Double(m) * 1000).formatted(.number.precision(.fractionLength(0...1))) }
-        Text("\(mm(size.x)) × \(mm(size.z)) × \(mm(size.y)) mm · grid \(mm(gridStep)) mm")
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(.ultraThinMaterial, in: .capsule)
+        HStack(spacing: 0) {
+            Rectangle()
+                .fill(theme.accentColor)
+                .frame(width: 4)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 12) {
+                    Text("ENVELOPE")
+                        .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                        .tracking(1.4)
+                        .foregroundStyle(theme.accentColor)
+                    Text("GRID \(mm(gridStep)) MM")
+                        .font(.system(.caption2, design: .monospaced, weight: .medium))
+                        .monospacedDigit()
+                        .tracking(1.0)
+                        .foregroundStyle(theme.secondaryText)
+                }
+                Text("\(mm(size.x)) × \(mm(size.z)) × \(mm(size.y)) mm")
+                    .font(.system(.caption, design: .monospaced, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(theme.primaryText)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+        }
+        .fixedSize(horizontal: true, vertical: true)
+        .background(theme.overlaySurface)
+        .clipShape(.rect(cornerRadius: 12))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(theme.borderColor, lineWidth: 1)
+        }
     }
 }
 
@@ -187,7 +361,7 @@ enum ForgeGrid {
         return [0.001, 0.002, 0.005, 0.01, 0.02].first { $0 >= span / 10 } ?? 0.05
     }
 
-    static func entity(for bounds: BoundingBox) -> ModelEntity {
+    static func entity(for bounds: BoundingBox, theme: InstrumentTheme = .dark) -> ModelEntity {
         let size = bounds.extents
         let minor = minorStep(for: size)
         let major = minor * 10
@@ -231,12 +405,12 @@ enum ForgeGrid {
         zAxis.add(from: origin, to: origin + [0, axis, 0], width: width * 3, vertical: true)
 
         let parts: [(Quads, UIColor)] = [
-            (minorQuads, UIColor(white: 0.22, alpha: 1)),
-            (majorQuads, UIColor(white: 0.36, alpha: 1)),
-            (plateQuads, UIColor(white: 0.6, alpha: 1)),
-            (xAxis, UIColor(red: 0.85, green: 0.3, blue: 0.3, alpha: 1)),
-            (yAxis, UIColor(red: 0.35, green: 0.75, blue: 0.4, alpha: 1)),
-            (zAxis, UIColor(red: 0.35, green: 0.55, blue: 0.95, alpha: 1)),
+            (minorQuads, theme.gridMinorColor),
+            (majorQuads, theme.gridMajorColor),
+            (plateQuads, theme.gridPlateColor),
+            (xAxis, theme.xAxisColor),
+            (yAxis, theme.yAxisColor),
+            (zAxis, theme.zAxisColor),
         ]
         var descriptors: [MeshDescriptor] = []
         var materials: [any RealityKit.Material] = []
@@ -285,6 +459,8 @@ final class ForgeScene {
     private var model: Entity?
     private var baseMatrices: [ObjectIdentifier: float4x4] = [:]
     private var grid: ModelEntity?
+    private var modelBounds: BoundingBox?
+    private var activeTheme: InstrumentTheme = .dark
     private var center: SIMD3<Float> = .zero
     private var radius: Float = 0.05
     private let lights: [String: DirectionalLight]
@@ -303,21 +479,24 @@ final class ForgeScene {
     }
 
     @discardableResult
-    func setModel(_ entity: Entity?) -> SIMD3<Float>? {
+    func setModel(_ entity: Entity?, theme: InstrumentTheme = .dark) -> SIMD3<Float>? {
         model?.removeFromParent()
         grid?.removeFromParent()
         model = entity
         baseMatrices = [:]
         grid = nil
+        modelBounds = nil
+        activeTheme = theme
         guard let entity else { return nil }
         root.addChild(entity)
         recordBaseMatrices(entity)
         let bounds = entity.visualBounds(relativeTo: root)
+        modelBounds = bounds
         center = bounds.center
         radius = max(length(bounds.extents) / 2, 0.001)
         camera.camera.near = radius / 100
         camera.camera.far = max(radius * 100, ForgeGrid.plate * 10)
-        let grid = ForgeGrid.entity(for: bounds)
+        let grid = ForgeGrid.entity(for: bounds, theme: theme)
         root.addChild(grid)
         self.grid = grid
         return bounds.extents
@@ -450,9 +629,19 @@ final class ForgeScene {
         }
     }
 
-    func apply(orbit: OrbitState, preset: LightPreset, showsGrid: Bool) {
+    func apply(orbit: OrbitState, preset: LightPreset, showsGrid: Bool, theme: InstrumentTheme = .dark) {
         let eye = center + orbit.direction * radius * 3 * orbit.zoom
         camera.look(at: center, from: eye, relativeTo: root)
+        if theme != activeTheme {
+            activeTheme = theme
+            if let bounds = modelBounds {
+                grid?.removeFromParent()
+                let newGrid = ForgeGrid.entity(for: bounds, theme: theme)
+                newGrid.isEnabled = showsGrid
+                root.addChild(newGrid)
+                grid = newGrid
+            }
+        }
         if grid?.isEnabled != showsGrid { grid?.isEnabled = showsGrid }
 
         func place(_ name: String, _ light: LightPreset.Light) {

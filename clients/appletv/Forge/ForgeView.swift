@@ -3,6 +3,7 @@ import SwiftUI
 struct ForgeView: View {
     @Environment(ForgeStore.self) private var forge
     @AppStorage("forgeLight") private var presetName = LightPreset.studio.rawValue
+    @AppStorage("forgeTheme") private var themeName = InstrumentTheme.dark.rawValue
     @AppStorage("forgeShowsGrid") private var showsGrid = true
     @State private var orbit = OrbitState()
     @State private var viewMode: ViewMode = .assembly
@@ -19,6 +20,7 @@ struct ForgeView: View {
     @State private var result: (ok: Bool, message: String)?
 
     private var preset: LightPreset { LightPreset(rawValue: presetName) ?? .studio }
+    private var theme: InstrumentTheme { InstrumentTheme(rawValue: themeName) ?? .dark }
 
     var body: some View {
         ScrollView(.vertical) {
@@ -93,6 +95,7 @@ struct ForgeView: View {
                 file: forge.modelFile,
                 title: inspectTitle,
                 assembly: forge.assembly,
+                theme: theme,
                 orbit: $orbit,
                 presetName: $presetName,
                 viewMode: $viewMode,
@@ -101,6 +104,7 @@ struct ForgeView: View {
                 progress: $asmProgress,
                 mechanismValues: mechanismValues,
                 activeMechanismReadout: isTestingMechanism ? activeControlReadout : nil,
+                stepCounter: activeStepCounter,
                 showsGrid: showsGrid
             )
             .environment(forge)
@@ -156,11 +160,13 @@ struct ForgeView: View {
         VStack(alignment: .leading, spacing: 14) {
             Button { inspecting = forge.modelFile != nil } label: {
                 ZStack {
+                    theme.viewportBackground
                     if !inspecting {
                         ForgeModelView(
                             file: forge.modelFile,
                             orbit: orbit,
                             preset: preset,
+                            theme: theme,
                             assembly: forge.assembly,
                             viewMode: viewMode,
                             isPlaying: isPlaying,
@@ -173,12 +179,16 @@ struct ForgeView: View {
                     if forge.modelFile == nil {
                         if forge.isLoadingModel {
                             ProgressView("Downloading model…")
+                                .foregroundStyle(theme.secondaryText)
                         } else if !forge.hasLoaded {
                             ProgressView("Connecting…")
+                                .foregroundStyle(theme.secondaryText)
                         } else if forge.projects.isEmpty {
-                            Label("No projects yet", systemImage: "cube.transparent").foregroundStyle(.secondary)
+                            Label("No projects yet", systemImage: "cube.transparent")
+                                .foregroundStyle(theme.secondaryText)
                         } else {
-                            Label("No USDZ preview in this version", systemImage: "cube.transparent").foregroundStyle(.secondary)
+                            Label("No USDZ preview in this version", systemImage: "cube.transparent")
+                                .foregroundStyle(theme.secondaryText)
                         }
                     }
                 }
@@ -186,23 +196,43 @@ struct ForgeView: View {
                 .frame(height: 580)
                 .overlay(alignment: .topLeading) {
                     if let meta = forge.selectedMeta {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("\(meta.project) · v\(meta.version)")
-                                .font(.headline)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                            if let note = meta.note, !note.isEmpty {
-                                Text(note)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.tail)
+                        HStack(spacing: 0) {
+                            Rectangle()
+                                .fill(theme.accentColor)
+                                .frame(width: 4)
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack(spacing: 10) {
+                                    Text(meta.project)
+                                        .font(.headline)
+                                        .foregroundStyle(theme.primaryText)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                    Text("v\(meta.version)")
+                                        .font(.system(.caption, design: .monospaced, weight: .semibold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(theme.accentColor)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 3)
+                                        .background(theme.accentColor.opacity(0.14), in: .rect(cornerRadius: 6))
+                                }
+                                if let note = meta.note, !note.isEmpty {
+                                    Text(note)
+                                        .font(.caption)
+                                        .foregroundStyle(theme.secondaryText)
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                }
                             }
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 12)
                         }
-                        .frame(maxWidth: 700, alignment: .leading)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 12)
-                        .background(.ultraThinMaterial, in: .rect(cornerRadius: 16))
+                        .frame(maxWidth: 720, alignment: .leading)
+                        .background(theme.overlaySurface)
+                        .clipShape(.rect(cornerRadius: 14))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 14)
+                                .strokeBorder(theme.borderColor, lineWidth: 1)
+                        }
                         .padding(20)
                     }
                 }
@@ -210,14 +240,18 @@ struct ForgeView: View {
                     if forge.modelFile != nil {
                         Label("Full screen", systemImage: "arrow.up.left.and.arrow.down.right")
                             .font(.caption.bold())
+                            .foregroundStyle(theme.primaryText)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 8)
-                            .background(.ultraThinMaterial, in: .capsule)
+                            .background(theme.overlaySurface, in: .capsule)
+                            .overlay {
+                                Capsule().strokeBorder(theme.borderColor, lineWidth: 1)
+                            }
                             .padding(20)
                     }
                 }
             }
-            .buttonStyle(ViewerButtonStyle())
+            .buttonStyle(ViewerButtonStyle(theme: theme))
 
             HStack(spacing: 12) {
                 if let asm = forge.assembly, asm.hasPlate || asm.hasAnimation || asm.hasControls {
@@ -229,7 +263,7 @@ struct ForgeView: View {
                                 isTestingMechanism = false
                             }
                         }
-                        .buttonStyle(ChipStyle(isSelected: viewMode == .plate))
+                        .buttonStyle(ChipStyle(isSelected: viewMode == .plate, accentColor: theme.accentColor))
                     }
                     if asm.hasAnimation {
                         Button {
@@ -240,9 +274,9 @@ struct ForgeView: View {
                         } label: {
                             Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                         }
-                        .buttonStyle(ChipStyle(isSelected: isPlaying))
+                        .buttonStyle(ChipStyle(isSelected: isPlaying, accentColor: theme.accentColor))
                         Button(playbackSpeed.label) { playbackSpeed = playbackSpeed.next }
-                            .buttonStyle(ChipStyle())
+                            .buttonStyle(ChipStyle(accentColor: theme.accentColor))
                     }
                     if !controls.isEmpty {
                         Button {
@@ -262,8 +296,10 @@ struct ForgeView: View {
                                 isTestingMechanism ? (activeControlReadout ?? "Testing…") : "Test Mechanism",
                                 systemImage: isTestingMechanism ? "stop.fill" : "gearshape.2.fill"
                             )
+                            .font(isTestingMechanism ? .system(.callout, design: .monospaced, weight: .semibold) : .callout)
+                            .monospacedDigit()
                         }
-                        .buttonStyle(ChipStyle(isSelected: isTestingMechanism))
+                        .buttonStyle(ChipStyle(isSelected: isTestingMechanism, accentColor: theme.accentColor))
                         if controls.count > 1, let control = activeControl {
                             Button(control.label) {
                                 if isTestingMechanism {
@@ -272,17 +308,21 @@ struct ForgeView: View {
                                 }
                                 activeControlIndex = (activeControlIndex + 1) % controls.count
                             }
-                            .buttonStyle(ChipStyle())
+                            .buttonStyle(ChipStyle(accentColor: theme.accentColor))
                         }
                     }
                 }
-                ForEach(LightPreset.allCases) { item in
-                    Button(item.label) { presetName = item.rawValue }
-                        .buttonStyle(ChipStyle(isSelected: item == preset))
-                }
                 Spacer(minLength: 12)
+                Button { presetName = preset.next.rawValue } label: {
+                    Label(preset.label, systemImage: "sun.max")
+                }
+                .buttonStyle(ChipStyle(accentColor: theme.accentColor))
+                Button { themeName = theme.next.rawValue } label: {
+                    Label(theme.label, systemImage: theme.iconName)
+                }
+                .buttonStyle(ChipStyle(isSelected: theme != .dark, accentColor: theme.accentColor))
                 Button { showsGrid.toggle() } label: { Image(systemName: "grid") }
-                    .buttonStyle(ChipStyle(isSelected: showsGrid))
+                    .buttonStyle(ChipStyle(isSelected: showsGrid, accentColor: theme.accentColor))
             }
             .focusSection()
 
@@ -295,68 +335,123 @@ struct ForgeView: View {
 
     private var anatomyInfoCard: some View {
         let readouts = forge.assembly?.readouts ?? []
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center, spacing: 12) {
-                Text(activeStep?.displayName ?? "Anatomy")
-                    .font(.headline)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if let badge = activeStepBadge {
-                    Text(badge)
-                        .font(.caption.bold())
-                        .foregroundStyle(.green)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
-                        .background(Color.green.opacity(0.16), in: .capsule)
+        return VStack(alignment: .leading, spacing: 0) {
+            Rectangle()
+                .fill(theme.accentColor)
+                .frame(height: 3)
+
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .center, spacing: 12) {
+                    Text(isTestingMechanism ? "MECHANISM" : "ANATOMY")
+                        .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                        .tracking(1.6)
+                        .foregroundStyle(theme.accentColor)
+                    Spacer(minLength: 12)
+                    if let counter = activeStepCounter {
+                        Text(counter)
+                            .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                            .monospacedDigit()
+                            .tracking(1.2)
+                            .foregroundStyle(theme.secondaryText)
+                    }
                 }
-                Spacer(minLength: 12)
-                if let readout = activeControlReadout, isTestingMechanism || !controls.isEmpty {
-                    Text(readout)
-                        .font(.callout.monospacedDigit().bold())
-                        .foregroundStyle(isTestingMechanism ? Color.accentColor : Color.secondary)
+
+                HStack(alignment: .center, spacing: 12) {
+                    Text(activeStep?.displayName ?? "Anatomy")
+                        .font(.headline)
+                        .foregroundStyle(theme.primaryText)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if let badge = activeStepBadge {
+                        Text(badge)
+                            .font(.system(.caption, design: .monospaced, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.fitBadgeColor)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 4)
+                            .background(theme.fitBadgeColor.opacity(0.15), in: .rect(cornerRadius: 8))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 8)
+                                    .strokeBorder(theme.fitBadgeColor.opacity(0.35), lineWidth: 1)
+                            }
+                    }
+                    Spacer(minLength: 12)
+                    if let readout = activeControlReadout, isTestingMechanism || !controls.isEmpty {
+                        HStack(spacing: 8) {
+                            Text("MECHANISM")
+                                .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                                .tracking(1.2)
+                                .foregroundStyle(isTestingMechanism ? theme.accentColor : theme.secondaryText)
+                            Text(readout)
+                                .font(.system(.callout, design: .monospaced, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(isTestingMechanism ? theme.accentColor : theme.primaryText)
+                        }
                         .padding(.horizontal, 14)
                         .padding(.vertical, 6)
                         .background(
-                            (isTestingMechanism ? Color.accentColor.opacity(0.18) : Color.white.opacity(0.08)),
-                            in: .capsule
+                            isTestingMechanism ? theme.accentColor.opacity(0.15) : theme.badgeBackground,
+                            in: .rect(cornerRadius: 10)
                         )
-                }
-            }
-
-            if let note = activeMechanismOrStepNote {
-                Text(note)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(3)
-            }
-
-            if !readouts.isEmpty {
-                if activeMechanismOrStepNote != nil {
-                    Divider()
-                }
-                HStack(alignment: .top, spacing: 24) {
-                    ForEach(readouts) { item in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.label)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(item.value)
-                                .font(.callout.monospacedDigit().bold())
-                            if let detail = item.detail, !detail.isEmpty {
-                                Text(detail)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 10)
+                                .strokeBorder(
+                                    isTestingMechanism ? theme.accentColor.opacity(0.45) : theme.borderColor,
+                                    lineWidth: 1
+                                )
                         }
                     }
-                    Spacer(minLength: 0)
+                }
+
+                if let note = activeMechanismOrStepNote {
+                    Text(note)
+                        .font(.callout)
+                        .foregroundStyle(theme.secondaryText)
+                        .lineLimit(3)
+                }
+
+                if !readouts.isEmpty {
+                    Rectangle()
+                        .fill(theme.borderColor)
+                        .frame(height: 1)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("READOUTS")
+                            .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                            .tracking(1.6)
+                            .foregroundStyle(theme.secondaryText)
+                        HStack(alignment: .top, spacing: 28) {
+                            ForEach(readouts) { item in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(item.label.uppercased())
+                                        .font(.system(.caption2, design: .monospaced, weight: .medium))
+                                        .tracking(1.0)
+                                        .foregroundStyle(theme.secondaryText)
+                                    Text(item.value)
+                                        .font(.system(.callout, design: .monospaced, weight: .bold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(theme.primaryText)
+                                    if let detail = item.detail, !detail.isEmpty {
+                                        Text(detail)
+                                            .font(.caption2)
+                                            .foregroundStyle(theme.secondaryText)
+                                            .lineLimit(1)
+                                    }
+                                }
+                            }
+                            Spacer(minLength: 0)
+                        }
+                    }
                 }
             }
+            .padding(22)
         }
-        .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial, in: .rect(cornerRadius: 20))
+        .background(theme.cardSurface)
+        .clipShape(.rect(cornerRadius: 20))
+        .overlay {
+            RoundedRectangle(cornerRadius: 20)
+                .strokeBorder(theme.borderColor, lineWidth: 1)
+        }
     }
 
     private var printerCard: some View {
@@ -421,7 +516,7 @@ struct ForgeView: View {
                 Divider()
                 factRow("Plate", forge.summary?.bedType ?? "—")
                 Divider()
-                factRow("Print code", forge.printCode ?? "—")
+                factRow("Print code", forge.printCode ?? "—", accent: forge.printCode != nil)
             }
 
             Button { confirmPrint = true } label: {
@@ -504,7 +599,8 @@ struct ForgeView: View {
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                         if let latest = p.latest {
                                             Text("v\(latest)")
-                                                .font(.caption.monospacedDigit())
+                                                .font(.system(.caption, design: .monospaced, weight: .semibold))
+                                                .monospacedDigit()
                                                 .padding(.horizontal, 10)
                                                 .padding(.vertical, 4)
                                                 .background(.quaternary, in: .capsule)
@@ -550,8 +646,9 @@ struct ForgeView: View {
                                     } label: {
                                         HStack(spacing: 16) {
                                             Text("v\(v.version)")
-                                                .font(.callout.monospacedDigit().bold())
-                                                .frame(width: 64, alignment: .leading)
+                                                .font(.system(.callout, design: .monospaced, weight: .bold))
+                                                .monospacedDigit()
+                                                .frame(width: 68, alignment: .leading)
                                             if index == 0 {
                                                 Text("Latest")
                                                     .font(.caption2.weight(.semibold))
@@ -613,12 +710,14 @@ struct ForgeView: View {
 
     // MARK: - Helpers
 
-    private func factRow(_ title: String, _ value: String) -> some View {
+    private func factRow(_ title: String, _ value: String, accent: Bool = false) -> some View {
         HStack {
             Text(title).foregroundStyle(.secondary)
             Spacer(minLength: 8)
             Text(value)
+                .font(.system(.callout, design: .monospaced, weight: accent ? .bold : .regular))
                 .monospacedDigit()
+                .foregroundStyle(accent ? theme.accentColor : Color.primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
@@ -656,6 +755,23 @@ struct ForgeView: View {
             return animSteps[idx]
         }
         return sorted.first { ($0.note?.isEmpty == false) || ($0.fitBadge?.isEmpty == false) }
+    }
+
+    private var activeStepCounter: String? {
+        guard let asm = forge.assembly else { return nil }
+        let sorted = asm.steps.sorted { $0.step < $1.step }
+        let animSteps = sorted.filter(\.isAnimated)
+        let steps = animSteps.isEmpty ? sorted : animSteps
+        guard !steps.isEmpty else { return nil }
+        let current: Int
+        if !animSteps.isEmpty && asmProgress < 0.999 {
+            current = min(animSteps.count, max(1, Int(asmProgress * Float(animSteps.count)) + 1))
+        } else if let step = activeStep, let idx = steps.firstIndex(where: { $0.id == step.id }) {
+            current = idx + 1
+        } else {
+            current = steps.count
+        }
+        return String(format: "STEP %02d / %02d", current, steps.count)
     }
 
     private var activeStepNote: String? {
@@ -730,6 +846,7 @@ private struct InspectView: View {
     let file: URL?
     let title: String
     let assembly: AssemblySpec?
+    let theme: InstrumentTheme
     @Binding var orbit: OrbitState
     @Binding var presetName: String
     @Binding var viewMode: ViewMode
@@ -738,6 +855,7 @@ private struct InspectView: View {
     @Binding var progress: Float
     let mechanismValues: [String: Double]
     let activeMechanismReadout: String?
+    let stepCounter: String?
     let showsGrid: Bool
 
     @State private var view = OrbitState()
@@ -748,13 +866,23 @@ private struct InspectView: View {
 
     private var preset: LightPreset { LightPreset(rawValue: presetName) ?? .studio }
 
+    private var statusLine: String {
+        var parts = [viewMode.label]
+        if let stepCounter, viewMode == .assembly { parts.append(stepCounter) }
+        parts.append(speed.label)
+        parts.append("Light: \(preset.label)")
+        parts.append(theme.label)
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
         ZStack {
-            Color.black.ignoresSafeArea()
+            theme.viewportBackground.ignoresSafeArea()
             ForgeModelView(
                 file: file,
                 orbit: view,
                 preset: preset,
+                theme: theme,
                 assembly: assembly,
                 viewMode: viewMode,
                 isPlaying: isPlaying,
@@ -767,18 +895,35 @@ private struct InspectView: View {
             .ignoresSafeArea()
         }
         .overlay(alignment: .topLeading) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.callout.bold())
-                Text("\(viewMode.label) · \(speed.label) · Light: \(preset.label)")
-                    .font(.caption2).foregroundStyle(.secondary)
-                if let readout = activeMechanismReadout {
-                    Text(readout)
-                        .font(.caption.monospacedDigit().bold())
-                        .foregroundStyle(Color.accentColor)
+            HStack(spacing: 0) {
+                Rectangle()
+                    .fill(theme.accentColor)
+                    .frame(width: 4)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.callout.bold())
+                        .foregroundStyle(theme.primaryText)
+                    Text(statusLine)
+                        .font(.system(.caption2, design: .monospaced, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(theme.secondaryText)
+                    if let readout = activeMechanismReadout {
+                        Text(readout)
+                            .font(.system(.caption, design: .monospaced, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.accentColor)
+                    }
                 }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 10)
             }
-            .padding(.horizontal, 18).padding(.vertical, 10)
-            .background(.ultraThinMaterial, in: .rect(cornerRadius: 14))
+            .fixedSize(horizontal: true, vertical: true)
+            .background(theme.overlaySurface)
+            .clipShape(.rect(cornerRadius: 14))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(theme.borderColor, lineWidth: 1)
+            }
         }
         .overlay(alignment: .bottom) {
             if showHelp {
@@ -790,8 +935,12 @@ private struct InspectView: View {
                     Label(assembly?.hasAnimation == true ? "Play/Pause: anatomy" : "Play/Pause: light", systemImage: "playpause")
                 }
                 .font(.callout)
+                .foregroundStyle(theme.primaryText)
                 .padding(.horizontal, 32).padding(.vertical, 16)
-                .background(.ultraThinMaterial, in: .capsule)
+                .background(theme.overlaySurface, in: .capsule)
+                .overlay {
+                    Capsule().strokeBorder(theme.borderColor, lineWidth: 1)
+                }
             }
         }
         .focusable()
@@ -892,17 +1041,19 @@ private struct ListRowStyle: ButtonStyle {
 }
 
 private struct ViewerButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { StyledBody(configuration: configuration) }
+    var theme: InstrumentTheme = .dark
+    func makeBody(configuration: Configuration) -> some View { StyledBody(configuration: configuration, theme: theme) }
     private struct StyledBody: View {
         let configuration: Configuration
+        let theme: InstrumentTheme
         @Environment(\.isFocused) private var isFocused
         var body: some View {
             configuration.label
-                .background(Color.black.opacity(0.35), in: .rect(cornerRadius: 24))
+                .background(theme.viewportBackground, in: .rect(cornerRadius: 24))
                 .clipShape(.rect(cornerRadius: 24))
                 .overlay {
                     RoundedRectangle(cornerRadius: 24)
-                        .strokeBorder(isFocused ? Color.white : Color.white.opacity(0.08), lineWidth: isFocused ? 4 : 1)
+                        .strokeBorder(isFocused ? Color.white : theme.borderColor, lineWidth: isFocused ? 4 : 1)
                 }
                 .scaleEffect(isFocused ? 1.01 : 1)
                 .animation(.easeOut(duration: 0.15), value: isFocused)
@@ -912,10 +1063,14 @@ private struct ViewerButtonStyle: ButtonStyle {
 
 private struct ChipStyle: ButtonStyle {
     var isSelected = false
-    func makeBody(configuration: Configuration) -> some View { StyledBody(configuration: configuration, isSelected: isSelected) }
+    var accentColor: Color = .accentColor
+    func makeBody(configuration: Configuration) -> some View {
+        StyledBody(configuration: configuration, isSelected: isSelected, accentColor: accentColor)
+    }
     private struct StyledBody: View {
         let configuration: Configuration
         let isSelected: Bool
+        let accentColor: Color
         @Environment(\.isFocused) private var isFocused
         var body: some View {
             configuration.label
@@ -923,8 +1078,19 @@ private struct ChipStyle: ButtonStyle {
                 .lineLimit(1)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
-                .foregroundStyle(isFocused ? Color.black : (isSelected ? Color.primary : Color.secondary))
-                .background(isFocused ? Color.white : (isSelected ? Color.white.opacity(0.18) : Color.white.opacity(0.06)), in: .capsule)
+                .foregroundStyle(isFocused ? Color.black : (isSelected ? accentColor : Color.secondary))
+                .background(
+                    isFocused
+                        ? Color.white
+                        : (isSelected ? accentColor.opacity(0.18) : Color.white.opacity(0.06)),
+                    in: .capsule
+                )
+                .overlay {
+                    if isSelected && !isFocused {
+                        Capsule()
+                            .strokeBorder(accentColor.opacity(0.45), lineWidth: 1)
+                    }
+                }
                 .scaleEffect(isFocused ? 1.05 : 1)
                 .animation(.easeOut(duration: 0.14), value: isFocused)
         }
