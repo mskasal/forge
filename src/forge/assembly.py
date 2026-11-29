@@ -58,7 +58,11 @@ class AssemblyStep:
 
 @dataclass(frozen=True)
 class MechanismControl:
-    """Interactive Anatomy-mode mechanism control (rotate hinge or slide drawer)."""
+    """Interactive Anatomy-mode mechanism control (rotate hinge or slide drawer).
+
+    Right-hand rule applies to `rotate`: for a rear hinge on `+Y`, use
+    `axis=(-1, 0, 0)` so a positive angle lifts the `-Y` front edge upward (+Z).
+    """
 
     id: str
     label: str

@@ -323,22 +323,27 @@ private struct SizeLabel: View {
             Rectangle()
                 .fill(theme.accentColor)
                 .frame(width: 4)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 12) {
-                    Text("ENVELOPE")
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 8) {
+                    Text("MODEL")
                         .font(.system(.caption2, design: .monospaced, weight: .semibold))
-                        .tracking(1.4)
+                        .tracking(1.2)
                         .foregroundStyle(theme.accentColor)
-                    Text("GRID \(mm(gridStep)) MM")
-                        .font(.system(.caption2, design: .monospaced, weight: .medium))
+                    Text("\(mm(size.x)) × \(mm(size.z)) × \(mm(size.y)) mm")
+                        .font(.system(.caption, design: .monospaced, weight: .semibold))
                         .monospacedDigit()
-                        .tracking(1.0)
+                        .foregroundStyle(theme.primaryText)
+                }
+                HStack(spacing: 8) {
+                    Text("GRID STEP")
+                        .font(.system(.caption2, design: .monospaced, weight: .medium))
+                        .tracking(1.2)
+                        .foregroundStyle(theme.secondaryText)
+                    Text("\(mm(gridStep)) mm")
+                        .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                        .monospacedDigit()
                         .foregroundStyle(theme.secondaryText)
                 }
-                Text("\(mm(size.x)) × \(mm(size.z)) × \(mm(size.y)) mm")
-                    .font(.system(.caption, design: .monospaced, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(theme.primaryText)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
