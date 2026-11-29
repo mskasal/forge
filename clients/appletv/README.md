@@ -9,8 +9,8 @@ Standalone native tvOS client (`Forge`) for inspecting 3D models (`model.usdz`) 
 ## Scope & Requirements
 
 **What it does:**
-- Lists Forge Hub projects and versions on your local network.
-- Renders `model.usdz` natively with RealityKit (Siri Remote pan/orbit/zoom), three switchable engineering instrument themes (**`Dark`** / **`Blueprint`** / **`Paper`**) that adapt the 3D viewport, grid, and overlays, plus **`Anatomy` / `Print Plate`** playback (`Play/Pause`, `0.5× / 1× / 2×`), step notes & fit badges, readouts, **Test Mechanism** motion preview (`min → max → default` with live angle/mm readout), and free 360° orbit during animation when `assembly.json` is present.
+- Lists Forge Hub projects and versions on your local network, split into **`Inspect`** (full-width unobstructed 3D viewer) and **`Printers`** (printer status, selected target model/version, print code, and print approval) tabs.
+- Renders `model.usdz` natively with RealityKit (Siri Remote pan/orbit/zoom), three switchable engineering instrument themes (**`Dark`** / **`Blueprint`** / **`Paper`**) that adapt the 3D viewport, grid, and overlays, plus **`Anatomy` / `Print Plate`** playback (`Play/Pause`, `0.5× / 1× / 2×`), step notes & fit badges, readouts, direct per-mechanism buttons (`min → max → default` with live angle/mm readout), and a collapsible right-edge control drawer in full-screen inspect mode when `assembly.json` is present.
 - Supports **inline Siri Remote voice revisions** (`Hold Siri & speak to revise…` → press `Done` to auto-submit) with live status showing whether an active workstation chat session (`forge wait-revision <project>`) is connected.
 - Shows live status for all configured printers and lets you approve/start a print on a selected printer.
 - Stores your Hub URL in `UserDefaults` and your Hub bearer token in the Apple TV **Keychain**.

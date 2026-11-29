@@ -22,11 +22,12 @@ Describe a physical part to Claude Code, Antigravity, Gemini CLI, Codex, Cursor,
 | 1. Automated CAD & Printability Check (`forge run`) | 2. Optional Apple TV Viewer (`Forge`, tvOS RealityKit) |
 | :---: | :---: |
 | ![Forge 2x2 orthographic check render](docs/media/01-check-render.png) | ![Forge Apple TV RealityKit 3D viewer](docs/media/03-appletv-preview.jpg) |
-| Compact 768×640 2×2 render + `report.json` + layer `print_scan` | 360° Assembly / Print Plate preview, Siri voice revisions & LAN print approval |
+| Compact 768×640 2×2 render + `report.json` + layer `print_scan` | 360° Anatomy / Print Plate preview, live mechanisms, Siri revisions & LAN print |
 
-### Interactive 360° Assembly Cockpit & Voice Revisions (`v0.3.0`)
-- **Assembly ↔ Print Plate preview (Web & Apple TV):** Every multi-part `forge push` generates `assembly.json` (auto bottom-up Z-axis or authored via `forge.assembly`). Play step-by-step assembly (`0.25×`–`2×`), orbit freely 360° during playback, toggle **X-Ray** / individual parts, transition smoothly to **Print Plate** (Z=0 with flip-to-print rotations), and click **Print…** on the same screen.
-- **In-browser video capture:** Record a free-orbit video (**`● Rec`**) or an automated **`360° Clip`** directly from the WebGL canvas (MP4/WebM, zero backend load).
+### Interactive 360° Anatomy Mode, Standard Library & Instrument UI (`v0.4.0`)
+- **Anatomy ↔ Print Plate preview (Web & Apple TV):** Every multi-part `forge push` generates `assembly.json` (auto bottom-up Z-axis fallback, or authored v2 via `forge.assembly` with `AssemblyStep`, `MechanismControl`, and `AnatomyReadout`). Play step-by-step assembly (`0.25×`–`2×`) with **focused X-Ray**, read step notes/fit badges and technical readouts, test live **rotate/slide mechanisms** (Web sliders + Apple TV direct mechanism buttons), switch between **`Dark` / `Blueprint` / `Paper`** engineering instrument themes (`T` shortcut), transition smoothly to **Print Plate** (Z=0), and approve prints on LAN.
+- **Standard hardware & verified component library (`forge catalog`):** Immutable ISO/DIN tables (`forge.standards`: M2–M5 screws/nuts, heat-set inserts, bearings, magnets, USB-C/barrel/JST cutouts) + 13 verified `Dim`-tracked components (`forge.components`: Raspberry Pi family, ESP32-DevKitC, LEDs, tactile switches, EC11 encoder, SG90, NEMA 17, 18650) with `VERIFY_WITH_CALIPER` guards for clone-prone parts, plus progressive-disclosure `design-patterns.md` and tool-aware `measurement-guide.md`.
+- **In-browser video capture & bulk Hub cleanup:** Record free-orbit (**`● Rec`**) or **`360° Clip`** videos directly from WebGL (MP4/WebM, zero backend load), and prune old Hub designs with `forge delete <glob-or-names> [--version ...] [--dry-run]`.
 - **Session-bound voice revisions (LAN-only):** Dictate changes from Apple TV (`Hold Siri & speak to revise…`) or LAN Web Preview (`🎤 Revise`) straight into your active AI coding-agent chat session via `forge wait-revision <project>` — full conversation context preserved, never printing autonomously.
 
 ---

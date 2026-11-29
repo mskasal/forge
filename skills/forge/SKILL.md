@@ -62,9 +62,10 @@ Before writing geometry for a new part or new component, resolve and confirm in 
      ```
 4. **Summarize concisely:** what changed, key outer dimensions, assumptions, print orientation, and (if sliced) estimated time/filament.
 
-## 5. Printing & Post-Print
+## 5. Printing, Cleanup & Post-Print
 - Printer status: `forge status`.
 - Print with user's single-use code: `forge print <forge-name> <version> --code <code> [--printer <id>]`.
+- Prune old Hub designs/versions (preview first): `forge delete <names-or-glob> [--version ...] --dry-run`.
 - Before printing, remind the user: bed empty & clean, correct filament loaded, fitted build plate matches the sliced plate.
 - After printing, ask how it fit and log the result in `SPEC.md`.
 
