@@ -53,6 +53,8 @@ struct AssemblyStep: Decodable, Sendable, Equatable, Identifiable {
     let rotateDeg: [Float]
     let pivotMm: [Float]
     let plate: AssemblyPlate?
+    let note: String?
+    let fitBadge: String?
 
     var id: String { "\(step)-\(part)" }
     var displayName: String { label?.isEmpty == false ? label! : part }
@@ -61,10 +63,54 @@ struct AssemblyStep: Decodable, Sendable, Equatable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case part, label, step, plate
+        case part, label, step, plate, note
         case slideMm = "slide_mm"
         case rotateDeg = "rotate_deg"
         case pivotMm = "pivot_mm"
+        case fitBadge = "fit_badge"
+    }
+}
+
+struct MechanismControl: Decodable, Sendable, Equatable, Identifiable {
+    let id: String
+    let label: String
+    let part: String
+    let kind: String
+    let axis: [Double]
+    let pivotMm: [Double]?
+    let min: Double
+    let max: Double
+    let defaultValue: Double
+    let unit: String?
+    let note: String?
+
+    var resolvedUnit: String {
+        if let unit, !unit.isEmpty { return unit }
+        return kind == "slide" ? "mm" : "°"
+    }
+
+    func formattedValue(_ value: Double) -> String {
+        let num = value.formatted(.number.precision(.fractionLength(0...1)))
+        let u = resolvedUnit
+        return u == "°" ? "\(num)°" : "\(num) \(u)"
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, label, part, kind, axis, min, max, unit, note
+        case pivotMm = "pivot_mm"
+        case defaultValue = "default"
+    }
+}
+
+struct AnatomyReadout: Decodable, Sendable, Equatable, Identifiable {
+    let label: String
+    let value: String
+    let detail: String?
+
+    var id: String { label + value }
+
+    enum CodingKeys: String, CodingKey {
+        case label, value, detail
     }
 }
 
@@ -72,9 +118,13 @@ struct AssemblySpec: Decodable, Sendable, Equatable {
     let version: Int
     let units: String?
     let steps: [AssemblyStep]
+    let controls: [MechanismControl]?
+    let readouts: [AnatomyReadout]?
 
     var hasAnimation: Bool { steps.contains { $0.isAnimated } }
     var hasPlate: Bool { steps.contains { $0.plate != nil } }
+    var hasControls: Bool { !(controls?.isEmpty ?? true) }
+    var hasReadouts: Bool { !(readouts?.isEmpty ?? true) }
 }
 
 struct RevisionItem: Decodable, Sendable, Identifiable, Equatable {

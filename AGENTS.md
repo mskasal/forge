@@ -5,7 +5,7 @@ Cross-agent repository instructions (Claude Code, Antigravity, Gemini CLI, OpenA
 - **Designing 3D-printable parts in any project:** Load the open-standard skill at `skills/forge/SKILL.md`.
 
 ## Architecture
-- **`src/forge/`** (workstation, ~500 MB RAM): Build123d CAD toolkit, `check`, `layout`, `assembly` (`assembly.json`), `validate` (`print_scan`), `mechanisms`, `styles`, `components`, `render` (optional headless Blender studio), `revisions` (`wait-revision`), STEP→GLB/(USDZ) conversion, optional slicers (`slicers/bambu.py`, `slicers/orca.py`), Hub client, local `forge serve`.
+- **`src/forge/`** (workstation, ~500 MB RAM): Build123d CAD toolkit, `check`, `layout`, `assembly` (`assembly.json`), `validate` (`print_scan`), `mechanisms`, `styles`, `components`, `revisions` (`wait-revision`), STEP→GLB/(USDZ) conversion, optional slicers (`slicers/bambu.py`, `slicers/orca.py`), Hub client, local `forge serve`.
 - **`hub/`** (always-on Hub, ~40 MB RAM): Lightweight FastAPI server, locally bundled offline Three.js preview (360° assembly / print-plate / video capture), LAN-only revision queue, multi-printer registry (`printers/bambu_lan.py` with `guard()`). **Hard invariant: `hub/` must NEVER import `forge`, `build123d`, `OCCT`, or `scipy`.**
 - **`deploy/remote/`**: Optional read-only remote preview configs (Cloudflare Tunnel + Caddy + oauth2-proxy).
 - **`skills/forge/`**: Open Agent Skills package (`SKILL.md`, `references/`, `templates/`, `examples/`).

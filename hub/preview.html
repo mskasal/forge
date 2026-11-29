@@ -92,7 +92,33 @@
   #revMicBtn.listening { background: #b83227; color: #fff; border-color: #d9534f; }
   #revStatus { color: var(--muted); font-size: 12px; white-space: nowrap; }
   #revStatus.live { color: #6abf69; }
-  @media (max-width: 720px) { #player { bottom: 112px; } #partsPop { bottom: 176px; } }
+  #anatomyCard { position: fixed; top: 68px; left: 12px; z-index: 15;
+    width: min(310px, calc(100vw - 24px)); max-height: calc(100vh - 180px); overflow-y: auto;
+    display: grid; gap: 10px; padding: 10px 12px; backdrop-filter: blur(10px);
+    background: rgb(32 35 41 / .92); border: 1px solid #4c525c; box-shadow: 0 8px 28px rgb(0 0 0 / .35); }
+  #anatomyCard[hidden] { display: none; }
+  .anat-sec { display: grid; gap: 6px; }
+  .anat-sec + .anat-sec { border-top: 1px solid #3c414a; padding-top: 8px; }
+  .anat-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .anat-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .anat-step-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+  .anat-step-name { font-weight: 600; font-size: 13px; color: var(--text); }
+  .anat-badge { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px;
+    background: rgb(232 168 56 / .16); color: var(--accent); border: 1px solid rgb(232 168 56 / .4); white-space: nowrap; }
+  .anat-note { font-size: 12px; color: var(--muted); line-height: 1.35; }
+  .anat-readouts { display: grid; gap: 5px; }
+  .anat-ro { display: grid; gap: 1px; }
+  .anat-ro-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; }
+  .anat-ro-lbl { color: var(--muted); }
+  .anat-ro-val { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; text-align: right; }
+  .anat-ro-det { font-size: 11px; color: var(--muted); }
+  .anat-ctrl { display: grid; gap: 3px; }
+  .anat-ctrl-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; }
+  .anat-ctrl-val { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .anat-ctrl input[type="range"] { width: 100%; padding: 0; border: 0; background: transparent; accent-color: var(--accent); cursor: pointer; }
+  .anat-reset { padding: 2px 8px; font-size: 11px; background: transparent; border-color: #4c525c; color: var(--muted); }
+  .anat-reset:hover { color: var(--text); border-color: #6b7280; }
+  @media (max-width: 720px) { #player { bottom: 112px; } #partsPop { bottom: 176px; } #anatomyCard { top: 112px; max-height: calc(100vh - 280px); } }
 </style>
 <script type="importmap">
 { "imports": {
@@ -107,7 +133,7 @@
   <select id="project" class="card" aria-label="Project"></select>
   <div id="info" class="card">—</div>
   <div id="modeBar" class="card seg" role="group" aria-label="View mode" hidden>
-    <button type="button" data-mode="assembly" aria-pressed="true">Assembly</button>
+    <button type="button" data-mode="assembly" aria-pressed="true">Anatomy</button>
     <button type="button" data-mode="plate" aria-pressed="false">Print Plate</button>
   </div>
   <button id="revToggleBtn" class="card" title="Request revision (V)" hidden>🎤 Revise</button>
@@ -123,6 +149,7 @@
 </form></div>
 <div id="flash"></div>
 <div id="dims" class="card" hidden></div>
+<div id="anatomyCard" class="card" aria-label="Anatomy details" hidden></div>
 <div id="revBar" class="card" hidden>
   <button type="button" id="revMicBtn" title="Speak revision (browser dictation)">🎤</button>
   <input id="revInput" type="text" placeholder="Describe revision (Enter to send)…" autocomplete="off">
@@ -312,11 +339,29 @@ function resize() {
 addEventListener("resize", resize);
 resize();
 
-// --- Assembly animation, Print Plate transition, X-Ray & Video capture ---
+// --- Anatomy animation, Mechanism controls, Print Plate transition, X-Ray & Video capture ---
 const MM = 0.001, DEG = Math.PI / 180;
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const normPartName = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const fmtNum = (v) => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return "0";
+  return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+};
+const fmtCtrlVal = (val, unit) => {
+  const num = fmtNum(val);
+  if (!unit) return num;
+  return unit === "°" ? `${num}°` : `${num} ${unit}`;
+};
+const FOCUS_HIGHLIGHT = new THREE.Color(0xe8a838);
 let asmSpec = null;
 let partBindings = []; // { step, node, basePos, baseQuat, mats, animated }
+let mechControls = []; // { ctrl, target, value, defaultVal }
+let extraMechTargets = []; // control-only targets not in spec.steps
+let hasAnatomyCard = false;
+let hasStepMeta = false;
+let lastStepKey = "";
+let lastAppearKey = "";
 let viewMode = "assembly"; // "assembly" | "plate"
 let plateBlend = 0;
 let asmProgress = 1; // 0 = exploded, 1 = assembled
@@ -329,34 +374,203 @@ let recorder = null, recChunks = [], recOrbit360 = false, recStartAngle = 0, rec
 
 function findPartNode(root, name) {
   let exact = null, loose = null;
-  const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const want = norm(name);
+  const want = normPartName(name);
   root.traverse((o) => {
     if (o === root) return;
     if (!exact && o.name === name) exact = o;
-    if (!loose && want && norm(o.name) === want) loose = o;
+    if (!loose && want && normPartName(o.name) === want) loose = o;
   });
   return exact || loose;
+}
+
+function findBindingForPart(name) {
+  const want = normPartName(name);
+  return partBindings.find((b) => b.step.part === name)
+    || partBindings.find((b) => want && normPartName(b.step.part) === want)
+    || null;
+}
+
+function buildAnatomyCard() {
+  const card = $("anatomyCard");
+  const readouts = Array.isArray(asmSpec?.readouts) ? asmSpec.readouts : [];
+  hasStepMeta = partBindings.some((b) => b.step.note || b.step.fit_badge);
+  hasAnatomyCard = hasStepMeta || readouts.length > 0 || mechControls.length > 0;
+  lastStepKey = "";
+  if (!hasAnatomyCard) {
+    card.innerHTML = "";
+    card.hidden = true;
+    return;
+  }
+  const sections = [];
+  if (hasStepMeta) {
+    sections.push(`<div id="anatStepSec" class="anat-sec"></div>`);
+  }
+  if (readouts.length) {
+    const rows = readouts.map((r) => `
+      <div class="anat-ro">
+        <div class="anat-ro-top">
+          <span class="anat-ro-lbl">${esc(r.label ?? "")}</span>
+          <span class="anat-ro-val">${esc(r.value ?? "")}</span>
+        </div>
+        ${r.detail ? `<div class="anat-ro-det">${esc(r.detail)}</div>` : ""}
+      </div>`).join("");
+    sections.push(`
+      <div class="anat-sec">
+        <div class="anat-head"><span class="anat-title">Readouts</span></div>
+        <div class="anat-readouts">${rows}</div>
+      </div>`);
+  }
+  if (mechControls.length) {
+    const ctrlsHtml = mechControls.map((mc, idx) => {
+      const c = mc.ctrl;
+      const min = Number.isFinite(Number(c.min)) ? Number(c.min) : 0;
+      const max = Number.isFinite(Number(c.max)) ? Number(c.max) : 100;
+      const span = Math.abs(max - min);
+      const step = span <= 10 ? "0.1" : span <= 50 ? "0.5" : "1";
+      return `
+        <div class="anat-ctrl">
+          <div class="anat-ctrl-top">
+            <label for="mechCtrl_${idx}">${esc(c.label || c.part || c.id || `Control ${idx + 1}`)}</label>
+            <span class="anat-ctrl-val" id="mechVal_${idx}">${esc(fmtCtrlVal(mc.value, c.unit))}</span>
+          </div>
+          <input type="range" id="mechCtrl_${idx}" data-midx="${idx}" min="${min}" max="${max}" step="${step}" value="${mc.value}">
+          ${c.note ? `<div class="anat-note">${esc(c.note)}</div>` : ""}
+        </div>`;
+    }).join("");
+    sections.push(`
+      <div class="anat-sec">
+        <div class="anat-head">
+          <span class="anat-title">Mechanisms</span>
+          <button type="button" id="mechResetBtn" class="anat-reset">Reset</button>
+        </div>
+        ${ctrlsHtml}
+      </div>`);
+  }
+  card.innerHTML = sections.join("");
+  for (const inp of card.querySelectorAll("input[data-midx]")) {
+    inp.addEventListener("input", () => {
+      const idx = Number(inp.dataset.midx);
+      const mc = mechControls[idx];
+      if (!mc) return;
+      mc.value = Number(inp.value);
+      const valEl = $(`mechVal_${idx}`);
+      if (valEl) valEl.textContent = fmtCtrlVal(mc.value, mc.ctrl.unit);
+      if (viewMode === "plate") setViewMode("assembly");
+      playing = false;
+      if (asmProgress < 0.999) asmProgress = 1;
+      applyTransforms();
+      updatePlayerUI();
+    });
+  }
+  const resetBtn = $("mechResetBtn");
+  if (resetBtn) {
+    resetBtn.addEventListener("click", () => {
+      mechControls.forEach((mc, idx) => {
+        mc.value = mc.defaultVal;
+        const inp = $(`mechCtrl_${idx}`);
+        if (inp) inp.value = String(mc.value);
+        const valEl = $(`mechVal_${idx}`);
+        if (valEl) valEl.textContent = fmtCtrlVal(mc.value, mc.ctrl.unit);
+      });
+      applyTransforms();
+    });
+  }
+  updateAnatomyCard();
+}
+
+function updateAnatomyCard() {
+  const card = $("anatomyCard");
+  if (!asmSpec || viewMode === "plate" || !hasAnatomyCard) {
+    card.hidden = true;
+    return;
+  }
+  card.hidden = false;
+  const sec = $("anatStepSec");
+  if (!sec || !hasStepMeta) return;
+  const anims = partBindings.filter((b) => b.animated);
+  let key = "";
+  let html = "";
+  if (anims.length && asmProgress > 0.001 && asmProgress < 0.999) {
+    const idx = Math.min(anims.length - 1, Math.floor(asmProgress * anims.length));
+    const cur = anims[idx].step;
+    key = `step:${idx}`;
+    if (key === lastStepKey) return;
+    html = `
+      <div class="anat-head"><span class="anat-title">Step ${idx + 1} / ${anims.length}</span></div>
+      <div class="anat-step-row">
+        <span class="anat-step-name">${esc(cur.label || cur.part)}</span>
+        ${cur.fit_badge ? `<span class="anat-badge">${esc(cur.fit_badge)}</span>` : ""}
+      </div>
+      ${cur.note ? `<div class="anat-note">${esc(cur.note)}</div>` : ""}`;
+  } else if (anims.length && asmProgress <= 0.001) {
+    const base = partBindings.find((b) => !b.animated && (b.step.note || b.step.fit_badge))?.step;
+    key = base ? `base:${base.part}` : "exploded";
+    if (key === lastStepKey) return;
+    html = base
+      ? `<div class="anat-head"><span class="anat-title">Exploded · Base</span></div>
+         <div class="anat-step-row">
+           <span class="anat-step-name">${esc(base.label || base.part)}</span>
+           ${base.fit_badge ? `<span class="anat-badge">${esc(base.fit_badge)}</span>` : ""}
+         </div>
+         ${base.note ? `<div class="anat-note">${esc(base.note)}</div>` : ""}`
+      : `<div class="anat-head"><span class="anat-title">Assembly</span></div>
+         <div class="anat-note">Exploded — play or scrub timeline to inspect step notes.</div>`;
+  } else if (!anims.length) {
+    key = "static";
+    if (key === lastStepKey) return;
+    const annotated = partBindings.filter((b) => b.step.note || b.step.fit_badge);
+    html = `<div class="anat-head"><span class="anat-title">Anatomy</span></div>` + annotated.map((b) => `
+      <div class="anat-step-row">
+        <span class="anat-step-name">${esc(b.step.label || b.step.part)}</span>
+        ${b.step.fit_badge ? `<span class="anat-badge">${esc(b.step.fit_badge)}</span>` : ""}
+      </div>
+      ${b.step.note ? `<div class="anat-note">${esc(b.step.note)}</div>` : ""}`).join("");
+  } else {
+    key = "assembled";
+    if (key === lastStepKey) return;
+    html = `
+      <div class="anat-head"><span class="anat-title">Assembly</span></div>
+      <div class="anat-note">Assembled — play or scrub timeline to inspect step notes.</div>`;
+  }
+  lastStepKey = key;
+  sec.innerHTML = html;
 }
 
 function bindAssembly(root, spec) {
   asmSpec = spec;
   partBindings = [];
-  if (!root || !spec || !Array.isArray(spec.steps)) {
+  mechControls = [];
+  extraMechTargets = [];
+  hasAnatomyCard = false;
+  hasStepMeta = false;
+  lastStepKey = "";
+  lastAppearKey = "";
+  if (!root || !spec || (!Array.isArray(spec.steps) && !Array.isArray(spec.controls) && !Array.isArray(spec.readouts))) {
     $("modeBar").hidden = true;
     $("player").hidden = true;
     $("partsPop").hidden = true;
+    $("anatomyCard").hidden = true;
     return;
   }
-  const sorted = [...spec.steps].sort((a, b) => (a.step ?? 1) - (b.step ?? 1));
+  const sorted = Array.isArray(spec.steps) ? [...spec.steps].sort((a, b) => (a.step ?? 1) - (b.step ?? 1)) : [];
   for (const step of sorted) {
     const node = findPartNode(root, step.part);
     if (!node) continue;
     const mats = [];
     node.traverse((c) => {
       if (c.isMesh && c.material) {
+        c.material = Array.isArray(c.material) ? c.material.map((m) => m.clone()) : c.material.clone();
         const list = Array.isArray(c.material) ? c.material : [c.material];
-        for (const m of list) mats.push({ m, opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite });
+        for (const m of list) {
+          mats.push({
+            m,
+            opacity: m.opacity,
+            transparent: m.transparent,
+            depthWrite: m.depthWrite,
+            emissive: m.emissive ? m.emissive.clone() : null,
+            emissiveIntensity: m.emissiveIntensity ?? 1,
+          });
+        }
       }
     });
     const sl = step.slide_mm || [0, 0, 0];
@@ -367,6 +581,26 @@ function bindAssembly(root, spec) {
       basePos: node.position.clone(),
       baseQuat: node.quaternion.clone(),
     });
+  }
+  if (Array.isArray(spec.controls)) {
+    for (const ctrl of spec.controls) {
+      if (!ctrl || typeof ctrl !== "object") continue;
+      let target = findBindingForPart(ctrl.part);
+      if (!target && ctrl.part) {
+        const existing = extraMechTargets.find((t) => t.part === ctrl.part || normPartName(t.part) === normPartName(ctrl.part));
+        if (existing) {
+          target = existing;
+        } else {
+          const node = findPartNode(root, ctrl.part);
+          if (node) {
+            target = { part: ctrl.part, node, basePos: node.position.clone(), baseQuat: node.quaternion.clone() };
+            extraMechTargets.push(target);
+          }
+        }
+      }
+      const defVal = Number.isFinite(Number(ctrl.default)) ? Number(ctrl.default) : 0;
+      mechControls.push({ ctrl, target, value: defVal, defaultVal: defVal });
+    }
   }
   const hasPlate = partBindings.some((b) => b.step.plate);
   const hasAnim = partBindings.some((b) => b.animated);
@@ -387,23 +621,64 @@ function bindAssembly(root, spec) {
   plateBlend = 0;
   asmProgress = 1;
   playing = false;
+  buildAnatomyCard();
   setXray(false);
   updateModeUI();
   updatePlayerUI();
   applyTransforms();
 }
 
-function setXray(on) {
-  xrayOn = on;
-  $("xrayBtn").setAttribute("aria-pressed", String(on));
+function applyPartAppearance(force) {
+  if (!partBindings.length) return;
+  const anims = partBindings.filter((b) => b.animated);
+  const stepping = !xrayOn && viewMode === "assembly" && asmProgress < 0.999 && anims.length > 0;
+  const exploded = stepping && asmProgress <= 0.001;
+  const activeIdx = stepping && !exploded
+    ? Math.min(anims.length - 1, Math.floor(asmProgress * anims.length))
+    : -1;
+  const key = `${xrayOn ? 1 : 0}|${stepping ? 1 : 0}|${exploded ? 1 : 0}|${activeIdx}`;
+  if (!force && key === lastAppearKey) return;
+  lastAppearKey = key;
+  const animIndex = stepping ? new Map(anims.map((b, i) => [b, i])) : null;
+
   for (const b of partBindings) {
+    let translucent = false;
+    let opacity = 1;
+    let highlight = false;
+    if (xrayOn) {
+      translucent = true;
+      opacity = 0.28;
+    } else if (stepping && b.animated) {
+      const k = animIndex.get(b);
+      if (exploded || k > activeIdx) {
+        translucent = true;
+        opacity = 0.32;
+      } else if (k === activeIdx) {
+        highlight = true;
+      }
+    }
     for (const rec of b.mats) {
-      rec.m.transparent = on ? true : rec.transparent;
-      rec.m.opacity = on ? 0.28 : rec.opacity;
-      rec.m.depthWrite = on ? false : rec.depthWrite;
+      rec.m.transparent = translucent ? true : rec.transparent;
+      rec.m.opacity = translucent ? opacity : rec.opacity;
+      rec.m.depthWrite = translucent ? false : rec.depthWrite;
+      if (rec.m.emissive && rec.emissive) {
+        if (highlight) {
+          rec.m.emissive.copy(FOCUS_HIGHLIGHT);
+          rec.m.emissiveIntensity = 0.22;
+        } else {
+          rec.m.emissive.copy(rec.emissive);
+          rec.m.emissiveIntensity = rec.emissiveIntensity;
+        }
+      }
       rec.m.needsUpdate = true;
     }
   }
+}
+
+function setXray(on) {
+  xrayOn = on;
+  $("xrayBtn").setAttribute("aria-pressed", String(on));
+  applyPartAppearance(true);
 }
 
 function setViewMode(mode) {
@@ -412,6 +687,7 @@ function setViewMode(mode) {
   if (mode === "plate") playing = false;
   updateModeUI();
   updatePlayerUI();
+  applyPartAppearance(false);
 }
 
 function updateModeUI() {
@@ -424,6 +700,7 @@ function updatePlayerUI() {
   $("explodeBtn").textContent = asmProgress < 0.5 ? "Assemble" : "Explode";
   $("loopBtn").setAttribute("aria-pressed", String(looping));
   $("scrub").value = String(asmProgress);
+  updateAnatomyCard();
   if (viewMode === "plate") {
     $("stepLabel").textContent = "Print Plate (Z=0)";
     return;
@@ -446,10 +723,28 @@ function togglePlay() {
 
 const _tmpV = new THREE.Vector3(), _tmpPivot = new THREE.Vector3(), _tmpSlide = new THREE.Vector3();
 const _tmpEuler = new THREE.Euler(), _tmpQ = new THREE.Quaternion();
+const _mechAxis = new THREE.Vector3(), _mechQ = new THREE.Quaternion();
 const _platePos = new THREE.Vector3(), _plateQ = new THREE.Quaternion(), _plateRotQ = new THREE.Quaternion();
 
+function applyCadMechanismControl(pos, quat, ctrl, value) {
+  if (!Number.isFinite(value) || Math.abs(value) < 1e-6) return;
+  const ax = ctrl.axis || [0, 0, 1];
+  _mechAxis.set(Number(ax[0]) || 0, Number(ax[1]) || 0, Number(ax[2]) || 0);
+  if (_mechAxis.lengthSq() < 1e-12) return;
+  _mechAxis.normalize();
+  if (ctrl.kind === "slide") {
+    pos.addScaledVector(_mechAxis, value * MM);
+  } else {
+    const pv = ctrl.pivot_mm || [0, 0, 0];
+    _tmpPivot.set((Number(pv[0]) || 0) * MM, (Number(pv[1]) || 0) * MM, (Number(pv[2]) || 0) * MM);
+    _mechQ.setFromAxisAngle(_mechAxis, value * DEG);
+    pos.sub(_tmpPivot).applyQuaternion(_mechQ).add(_tmpPivot);
+    quat.premultiply(_mechQ);
+  }
+}
+
 function applyTransforms() {
-  if (!partBindings.length) return;
+  if (!partBindings.length && !extraMechTargets.length) return;
   const anims = partBindings.filter((b) => b.animated);
   const animIndex = new Map(anims.map((b, i) => [b, i]));
   const pb = ease(plateBlend);
@@ -473,6 +768,11 @@ function applyTransforms() {
     const asmPos = _tmpV.copy(b.basePos).sub(_tmpPivot).applyQuaternion(_tmpQ).add(_tmpPivot).add(_tmpSlide);
     const asmQuat = _tmpQ.clone().multiply(b.baseQuat);
 
+    // 1b. Apply interactive mechanism controls targeting this part (CAD Z-up mm)
+    for (const mc of mechControls) {
+      if (mc.target === b) applyCadMechanismControl(asmPos, asmQuat, mc.ctrl, mc.value);
+    }
+
     // 2. Blend toward Print Plate pose when plateBlend > 0
     if (pb > 0 && b.step.plate) {
       const pr = b.step.plate.rot_deg || [0, 0, 0];
@@ -487,6 +787,18 @@ function applyTransforms() {
       b.node.quaternion.copy(asmQuat);
     }
   }
+
+  for (const t of extraMechTargets) {
+    _tmpV.copy(t.basePos);
+    _tmpQ.copy(t.baseQuat);
+    for (const mc of mechControls) {
+      if (mc.target === t) applyCadMechanismControl(_tmpV, _tmpQ, mc.ctrl, mc.value);
+    }
+    t.node.position.copy(_tmpV);
+    t.node.quaternion.copy(_tmpQ);
+  }
+
+  applyPartAppearance(false);
 }
 
 function startRecording(orbit360) {

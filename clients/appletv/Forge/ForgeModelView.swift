@@ -91,7 +91,7 @@ extension Comparable {
 enum ViewMode: String, CaseIterable, Identifiable {
     case assembly, plate
     var id: String { rawValue }
-    var label: String { self == .assembly ? "Assembly" : "Print Plate" }
+    var label: String { self == .assembly ? "Anatomy" : "Print Plate" }
 }
 
 enum PlaybackSpeed: Float, CaseIterable, Identifiable {
@@ -121,6 +121,7 @@ struct ForgeModelView: View {
     var isPlaying: Bool = false
     var speed: PlaybackSpeed = .normal
     var progress: Float = 1
+    var mechanismValues: [String: Double] = [:]
     var showsGrid = true
     var labelInset: CGFloat = 20
 
@@ -133,7 +134,7 @@ struct ForgeModelView: View {
             content.camera = .virtual
             content.add(scene.root)
         } update: { _ in
-            scene.applyAssembly(spec: assembly, mode: viewMode, progress: progress)
+            scene.applyAssembly(spec: assembly, mode: viewMode, progress: progress, mechanismValues: mechanismValues)
             scene.apply(orbit: orbit, preset: preset, showsGrid: showsGrid)
         }
         .task(id: file) {
@@ -143,7 +144,7 @@ struct ForgeModelView: View {
             do {
                 let entity = try await Entity(contentsOf: file)
                 size = scene.setModel(entity)
-                scene.applyAssembly(spec: assembly, mode: viewMode, progress: progress)
+                scene.applyAssembly(spec: assembly, mode: viewMode, progress: progress, mechanismValues: mechanismValues)
                 scene.apply(orbit: orbit, preset: preset, showsGrid: showsGrid)
             } catch {
                 loadError = "Failed to load model."
@@ -341,6 +342,19 @@ final class ForgeScene {
         return [x, z, -y]
     }
 
+    private static func cadToReality(_ v: [Double]) -> SIMD3<Float> {
+        cadToReality(v.map(Float.init))
+    }
+
+    private static func cadAxisToReality(_ v: [Double]) -> SIMD3<Float> {
+        let x = v.count > 0 ? Float(v[0]) : 0
+        let y = v.count > 1 ? Float(v[1]) : 0
+        let z = v.count > 2 ? Float(v[2]) : 0
+        let raw = SIMD3<Float>(x, z, -y)
+        let len = length(raw)
+        return len > 1e-6 ? raw / len : [0, 1, 0]
+    }
+
     private static func cadEulerToReality(_ deg: [Float]) -> simd_quatf {
         let rx = (deg.count > 0 ? deg[0] : 0) * .pi / 180
         let ry = (deg.count > 1 ? deg[1] : 0) * .pi / 180
@@ -355,13 +369,28 @@ final class ForgeScene {
         t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
     }
 
-    func applyAssembly(spec: AssemblySpec?, mode: ViewMode, progress: Float) {
-        guard let model, let spec else { return }
+    private func findPart(_ name: String) -> Entity? {
+        guard let model else { return nil }
+        return model.findEntity(named: Self.safeUSDName(name)) ?? model.findEntity(named: name)
+    }
+
+    func applyAssembly(
+        spec: AssemblySpec?,
+        mode: ViewMode,
+        progress: Float,
+        mechanismValues: [String: Double] = [:]
+    ) {
+        guard model != nil, let spec else { return }
         let sorted = spec.steps.sorted { $0.step < $1.step }
         let animSteps = sorted.filter { $0.isAnimated }
+        var nodes: [ObjectIdentifier: Entity] = [:]
+        var deltas: [ObjectIdentifier: float4x4] = [:]
+
         for step in sorted {
-            let target = model.findEntity(named: Self.safeUSDName(step.part)) ?? model.findEntity(named: step.part)
-            guard let node = target, let base = baseMatrices[ObjectIdentifier(node)] else { continue }
+            guard let node = findPart(step.part) else { continue }
+            let oid = ObjectIdentifier(node)
+            guard baseMatrices[oid] != nil else { continue }
+            nodes[oid] = node
             var delta = matrix_identity_float4x4
             if mode == .plate, let plate = step.plate {
                 let q = Self.cadEulerToReality(plate.rotDeg)
@@ -380,6 +409,43 @@ final class ForgeScene {
                 let slideMat = Transform(translation: slide).matrix
                 delta = slideMat * toPivot * rotMat * fromPivot
             }
+            deltas[oid] = delta
+        }
+
+        if let controls = spec.controls, !controls.isEmpty {
+            for control in controls {
+                guard let node = findPart(control.part) else { continue }
+                let oid = ObjectIdentifier(node)
+                guard baseMatrices[oid] != nil else { continue }
+                nodes[oid] = node
+                if deltas[oid] == nil {
+                    deltas[oid] = matrix_identity_float4x4
+                }
+                guard mode == .assembly, progress >= 0.999 else { continue }
+                let value = mechanismValues[control.id] ?? control.defaultValue
+                guard abs(value) > 1e-6 else { continue }
+                let axis = Self.cadAxisToReality(control.axis)
+                let mechDelta: float4x4
+                switch control.kind {
+                case "rotate":
+                    let angle = Float(value) * .pi / 180
+                    let q = simd_quatf(angle: angle, axis: axis)
+                    let pivot = control.pivotMm.map(Self.cadToReality) ?? .zero
+                    let toPivot = Transform(translation: pivot).matrix
+                    let fromPivot = Transform(translation: -pivot).matrix
+                    mechDelta = toPivot * float4x4(q) * fromPivot
+                case "slide":
+                    let offset = axis * (Float(value) * 0.001)
+                    mechDelta = Transform(translation: offset).matrix
+                default:
+                    mechDelta = matrix_identity_float4x4
+                }
+                deltas[oid] = mechDelta * (deltas[oid] ?? matrix_identity_float4x4)
+            }
+        }
+
+        for (oid, node) in nodes {
+            guard let base = baseMatrices[oid], let delta = deltas[oid] else { continue }
             node.setTransformMatrix(delta * base, relativeTo: root)
         }
     }
