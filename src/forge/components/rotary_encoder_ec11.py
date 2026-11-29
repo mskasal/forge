@@ -12,7 +12,7 @@ _DS = "datasheet: https://tech.alpsalpine.com/e/products/detail/EC11E15244G1/"
 
 NAME = "Alps EC11 Rotary Encoder"
 CATEGORY = "input"
-VERIFY_WITH_CALIPER = False
+VERIFY_WITH_CALIPER = True
 
 BODY_L = Dim(12.0, _DS)
 BODY_W = Dim(12.5, _DS)

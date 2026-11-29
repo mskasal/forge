@@ -51,10 +51,15 @@ def test_component_validates_and_builds_centered_solid_on_z0(slug: str):
     assert (bb.min.X + bb.max.X) / 2.0 == pytest.approx(0.0, abs=1e-3)
     assert (bb.min.Y + bb.max.Y) / 2.0 == pytest.approx(0.0, abs=1e-3)
 
+    if callable(getattr(mod, "mounting_holes", None)):
+        for hx, hy in mod.mounting_holes():
+            assert bb.min.X < hx < bb.max.X, f"{slug} hole x={hx} outside [{bb.min.X}, {bb.max.X}]"
+            assert bb.min.Y < hy < bb.max.Y, f"{slug} hole y={hy} outside [{bb.min.Y}, {bb.max.Y}]"
 
-def test_new_components_have_category():
+
+def test_all_components_have_category():
     mods = comp.all_components()
-    for slug in EXPECTED_SLUGS - {"raspberry_pi_pico"}:
+    for slug in EXPECTED_SLUGS:
         assert isinstance(getattr(mods[slug], "CATEGORY", None), str)
         assert mods[slug].CATEGORY in {"board", "indicator", "input", "actuator", "power"}
 
@@ -163,3 +168,22 @@ def test_validate_catches_invalid_optional_hooks():
     assert any("VERIFY_WITH_CALIPER" in p for p in problems)
     assert any("mounting_holes" in p for p in problems)
     assert any("keepouts" in p for p in problems)
+
+
+def test_unified_catalog_cli_text_and_json(capsys: pytest.CaptureFixture[str]):
+    import json
+    from forge.cli import print_unified_catalog
+
+    assert print_unified_catalog(as_json=False) == 0
+    text = capsys.readouterr().out
+    assert "Standards (import from `forge.standards`):" in text
+    assert "Components (import from `forge.components.<slug>`):" in text
+    assert "M3" in text
+    assert "raspberry_pi_pico" in text
+
+    assert print_unified_catalog(as_json=True) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["problems"] == []
+    assert any(row["name"] == "M3" for row in payload["standards"])
+    assert any(row["slug"] == "nema17" and row["verify_with_caliper"] is True for row in payload["components"])
+    assert any(row["slug"] == "rotary_encoder_ec11" and row["verify_with_caliper"] is True for row in payload["components"])

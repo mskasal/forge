@@ -35,5 +35,7 @@ Give plain, explicit instructions so every measurement is repeatable:
 
 ## Step 3 — Record Sources in Code
 
-- Store every measured value in `params.py` using `forge.dim.Dim(value, source="caliper" | "ruler" | "datasheet")`.
+- Store every measured value in `params.py` using valid `forge.dim.Dim` provenance:
+  - Caliper / ruler measurement: `Dim(value, "measured YYYY-MM-DD (caliper)")` or `Dim(value, "measured YYYY-MM-DD (ruler)")`
+  - Official datasheet or hardware standard: `Dim(value, "datasheet: <url>")` or `Dim(value, "standard: <id>")`
 - Note tool accuracy and any planned fit coupon in `SPEC.md`.

@@ -12,7 +12,7 @@ _STD = "standard: NEMA-ICS-16-Size17"
 
 NAME = "NEMA 17 Stepper Motor"
 CATEGORY = "actuator"
-VERIFY_WITH_CALIPER = False
+VERIFY_WITH_CALIPER = True
 
 FACE_W = Dim(42.3, _STD)
 BODY_L = Dim(40.0, _STD)

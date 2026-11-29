@@ -31,6 +31,7 @@ INSERT_M2 = HeatsetInsert(
     min_wall=Dim(1.6, _RUTHEX_DS),
 )
 
+# Ruthex RX-M2.5x5.7 shares the same 4.6 mm outer shell and 4.0 mm hole as RX-M3x5.7.
 INSERT_M2_5 = HeatsetInsert(
     thread="M2.5",
     hole_d=Dim(4.0, _RUTHEX_DS),
