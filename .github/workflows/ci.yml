@@ -21,6 +21,8 @@ jobs:
         run: pytest tests/ -v
       - name: Run Hub tests
         run: pytest hub/tests/ -v
+      - name: Check release & docs/skills sync
+        run: python scripts/release_check.py
       - name: Validate shell scripts
         run: sh -n install.sh
       - name: Validate Docker Compose (default + remote profile)

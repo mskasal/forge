@@ -8,7 +8,34 @@ Thank you for contributing to Forge!
 ./install.sh
 .venv/bin/pytest tests/
 .venv/bin/pytest hub/tests/
+.venv/bin/python scripts/release_check.py
 ```
+
+## Release Process
+
+Forge follows [Semantic Versioning](https://semver.org/) (`vMAJOR.MINOR.PATCH`). After feature or fix PRs are merged into `main`, cut a release instead of leaving changes unreleased on `main`:
+
+1. **Inspect unreleased changes:** run `.venv/bin/python scripts/release_check.py` to list commits since the latest tag and verify docs/skills parity.
+2. **Bump version in all manifests** (keep them identical):
+   - `pyproject.toml` (`project.version`)
+   - `src/forge/__init__.py` (`__version__`)
+   - `plugin.json` (`version`, `description`, `suggestedPrompts`)
+3. **Sync `README.md` and `skills/forge/`:** ensure new CLI subcommands, `forge.*` modules, UI modes, and reference guides are reflected in `README.md` and `skills/forge/SKILL.md`, and remove references to deprecated/deleted tools.
+4. **Verify everything passes:**
+   ```bash
+   .venv/bin/pytest tests/
+   .venv/bin/pytest hub/tests/
+   .venv/bin/python scripts/release_check.py
+   ```
+5. **Merge via PR:** open a release PR, review the diff and CI status, and merge to `main`.
+6. **Tag and publish on GitHub** from clean `main`:
+   ```bash
+   git checkout main && git pull --ff-only
+   .venv/bin/python scripts/release_check.py --require-clean
+   git tag -a vX.Y.Z -m "Forge vX.Y.Z"
+   git push origin vX.Y.Z
+   gh release create vX.Y.Z --title "Forge vX.Y.Z" --generate-notes
+   ```
 
 ## Architecture Boundaries
 
