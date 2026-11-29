@@ -71,6 +71,40 @@ def print_version(project: str, version: int, code: str, printer_id: str | None 
     print(f"Dispatched {project} v{version}{target}{minutes}.")
 
 
+def print_unified_catalog(*, as_json: bool = False) -> int:
+    """Print a compact low-token index of both forge.standards and forge.components."""
+    from forge import components, standards
+
+    std_rows = standards.summary_rows()
+    comp_rows = components.summary_rows()
+    problems = standards.validate_all()
+    for mod in components.all_components().values():
+        problems += components.validate(mod)
+
+    if as_json:
+        payload = {
+            "standards": [{"key": k, "name": n, "dims": d} for k, n, d in std_rows],
+            "components": [
+                {"slug": s, "name": n, "dims": d, "verify_with_caliper": v}
+                for s, n, d, v in comp_rows
+            ],
+            "problems": problems,
+        }
+        print(json.dumps(payload, ensure_ascii=False))
+        return 1 if problems else 0
+
+    print("Standards (import from `forge.standards`):")
+    for key, name, dims_str in std_rows:
+        print(f"  {key:<22} {name:<26} {dims_str}")
+    print("\nComponents (import from `forge.components.<slug>`):")
+    for slug, name, dims_str, verify in comp_rows:
+        flag = " [verify with caliper]" if verify else ""
+        print(f"  {slug:<22} {name:<28} {dims_str}{flag}")
+    for p in problems:
+        print(f"PROBLEM: {p}")
+    return 1 if problems else 0
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="forge", description="Forge parametric CAD & print pipeline.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -140,7 +174,10 @@ def main() -> None:
     p.add_argument("--version", type=int, help="resulting version number (when status=done)")
     p.add_argument("--note", default="", help="optional short status note")
 
-    sub.add_parser("components", help="list and validate the shared component library")
+    p = sub.add_parser("components", help="list and validate the shared component library")
+    p.add_argument("--list", dest="compact", action="store_true", help="print compact one-line summary per component")
+    p = sub.add_parser("catalog", help="compact index of all forge.standards and forge.components")
+    p.add_argument("--json", dest="as_json", action="store_true", help="print compact JSON catalog")
     sub.add_parser("styles", help="list and validate design languages against FDM rules")
 
     p = sub.add_parser("export-skill", help="print a compact system prompt for web chat agents")
@@ -209,7 +246,9 @@ def main() -> None:
     elif args.cmd == "components":
         from forge.components import print_catalog
 
-        sys.exit(print_catalog())
+        sys.exit(print_catalog(compact=args.compact))
+    elif args.cmd == "catalog":
+        sys.exit(print_unified_catalog(as_json=args.as_json))
     elif args.cmd == "styles":
         from forge.styles import print_catalog
 
