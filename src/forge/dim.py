@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-_SOURCE_RE = re.compile(r"^(measured \d{4}-\d{2}-\d{2}|datasheet: \S+)")
+_SOURCE_RE = re.compile(r"^(measured \d{4}-\d{2}-\d{2}|datasheet: \S+|standard: \S+)")
 
 
 class Dim(float):
@@ -21,7 +21,7 @@ class Dim(float):
         if not isinstance(source, str) or not _SOURCE_RE.match(source):
             raise ValueError(
                 f"Invalid dimension source: {source!r}. "
-                "Must start with 'measured YYYY-MM-DD' or 'datasheet: <url>'."
+                "Must start with 'measured YYYY-MM-DD', 'datasheet: <url>', or 'standard: <id>'."
             )
         obj = super().__new__(cls, value)
         obj.source = source

@@ -18,7 +18,7 @@ Run `forge doctor` if Forge has not been verified in this environment. If `forge
 ## 2. Clarification Gate (Before Any Geometry Code)
 Before writing geometry for a new part or new component, resolve and confirm in one short summary:
 1. **Components:** exact make/model or product link + owned vs. to-buy.
-2. **Dimensions:** manufacturer datasheet or caliper measurement (flag store listings as unreliable; ask the user to measure fit-critical values with calipers).
+2. **Dimensions:** check `forge catalog` / `forge.standards` or official datasheet first; for custom/clone parts, check the user's measuring tool and request one consolidated measurement list (see [references/measurement-guide.md](references/measurement-guide.md)).
 3. **Layout & assembly:** placement, port/button/LED faces, cable route, thermal clearance, lid closure.
 4. **Design language:** one per project from `forge styles` (see [references/design-languages.md](references/design-languages.md)).
 5. **Approval:** confirm the spec before writing geometry (`SPEC.md` â†’ `approved`).
@@ -34,7 +34,8 @@ Before writing geometry for a new part or new component, resolve and confirm in 
    - `forge.assembly`: `AssemblyStep`, `write_assembly`, `auto_assembly` (optional explicit assembly motion + print-plate transforms for Web & Apple TV)
    - `forge.validate`: `assert_fdm_params`, `assert_clearance`, `print_scan`
    - `forge.mechanisms`: `teardrop_hole`, `pcb_standoff`, `snap_cantilever`, `cantilever_strain`, `usbc_cutout`, `heatset_boss`, `button_plunger`, `light_pipe_channel`, `oring_groove`, `prism_xy`, `prism_yz`
-   - `forge.components`: shared measured/datasheet component library (`forge components`)
+   - `forge.standards`: metric fasteners, heat-set inserts, magnets, bearings, USB/barrel cutouts
+   - `forge.components`: built-in & shared measured/datasheet component library (`forge catalog` / `forge components --list`)
 4. **Fail fast with `assert`s:** run `assert_fdm_params()` in `params.py` and `assert_clearance()` in assembly checks before meshing or rendering.
 
 ## 4. Tiered Design & Verification Loop
@@ -81,5 +82,7 @@ When the user wants to review a pushed model on Apple TV or LAN Web Preview (`ðŸ
 ## Progressive Disclosure References
 Read only when needed:
 - Default FDM limits & reference tolerances: [references/fdm-and-tolerances.md](references/fdm-and-tolerances.md)
+- FDM design patterns (PCB mounts, enclosures, relief, hinges): [references/design-patterns.md](references/design-patterns.md)
+- Measurement discipline & tool-aware tolerances: [references/measurement-guide.md](references/measurement-guide.md)
 - Design languages (`instrument`, `quiet`, `plain`, `desk`): [references/design-languages.md](references/design-languages.md)
 - `hardware/` docs & shared component library: [references/hardware-docs.md](references/hardware-docs.md)
