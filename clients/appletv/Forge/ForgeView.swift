@@ -160,7 +160,7 @@ struct ForgeView: View {
                             Label(tab.label, systemImage: tab.iconName)
                         }
                         .fixedSize(horizontal: true, vertical: false)
-                        .buttonStyle(ChipStyle(isSelected: activeTab == tab, accentColor: theme.accentColor))
+                        .buttonStyle(ChipStyle(isSelected: activeTab == tab, theme: theme))
                     }
                 }
                 .focusSection()
@@ -170,7 +170,7 @@ struct ForgeView: View {
             if !forge.needsSetup {
                 Button("Hub settings") { forge.resetConnection() }
                     .fixedSize(horizontal: true, vertical: false)
-                    .buttonStyle(ChipStyle())
+                    .buttonStyle(ChipStyle(theme: theme))
             }
         }
     }
@@ -204,7 +204,7 @@ struct ForgeView: View {
                         .clipShape(.capsule)
                     Text(meta.project)
                         .font(.title3.bold())
-                        .foregroundStyle(theme.primaryText)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Text("v\(meta.version)")
@@ -216,10 +216,10 @@ struct ForgeView: View {
                         .background(theme.accentColor.opacity(0.14), in: .rect(cornerRadius: 8))
                     if let note = meta.note, !note.isEmpty {
                         Text("·")
-                            .foregroundStyle(theme.secondaryText)
+                            .foregroundStyle(.secondary)
                         Text(note)
                             .font(.callout)
-                            .foregroundStyle(theme.secondaryText)
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
@@ -286,24 +286,24 @@ struct ForgeView: View {
                     if asm.hasPlate {
                         Button(viewMode.label) { togglePlateMode() }
                             .fixedSize(horizontal: true, vertical: false)
-                            .buttonStyle(ChipStyle(isSelected: viewMode == .plate, accentColor: theme.accentColor))
+                            .buttonStyle(ChipStyle(isSelected: viewMode == .plate, theme: theme))
                     }
                     if asm.hasAnimation {
                         Button { togglePlayback() } label: {
                             Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                                .frame(width: 20)
                         }
                         .fixedSize(horizontal: true, vertical: false)
-                        .buttonStyle(ChipStyle(isSelected: isPlaying, accentColor: theme.accentColor))
+                        .buttonStyle(ChipStyle(isSelected: isPlaying, theme: theme))
                         Button(playbackSpeed.label) { playbackSpeed = playbackSpeed.next }
                             .fixedSize(horizontal: true, vertical: false)
-                            .buttonStyle(ChipStyle(accentColor: theme.accentColor))
+                            .buttonStyle(ChipStyle(theme: theme))
                     }
                     ForEach(controls) { control in
                         MechanismButton(
                             control: control,
-                            value: mechanismValues[control.id] ?? control.defaultValue,
                             isRunning: runningMechanismId == control.id,
-                            accentColor: theme.accentColor
+                            theme: theme
                         ) {
                             triggerMechanism(control)
                         }
@@ -314,15 +314,15 @@ struct ForgeView: View {
                     Label(preset.label, systemImage: "sun.max")
                 }
                 .fixedSize(horizontal: true, vertical: false)
-                .buttonStyle(ChipStyle(accentColor: theme.accentColor))
+                .buttonStyle(ChipStyle(theme: theme))
                 Button { themeName = theme.next.rawValue } label: {
                     Label(theme.label, systemImage: theme.iconName)
                 }
                 .fixedSize(horizontal: true, vertical: false)
-                .buttonStyle(ChipStyle(isSelected: theme != .dark, accentColor: theme.accentColor))
+                .buttonStyle(ChipStyle(isSelected: theme != .dark, theme: theme))
                 Button { showsGrid.toggle() } label: { Image(systemName: "grid") }
                     .fixedSize(horizontal: true, vertical: false)
-                    .buttonStyle(ChipStyle(isSelected: showsGrid, accentColor: theme.accentColor))
+                    .buttonStyle(ChipStyle(isSelected: showsGrid, theme: theme))
             }
             .focusSection()
 
@@ -472,7 +472,7 @@ struct ForgeView: View {
                 HStack(spacing: 10) {
                     ForEach(forge.printers) { p in
                         Button(p.displayName) { forge.selectPrinter(p.id) }
-                            .buttonStyle(ChipStyle(isSelected: p.id == forge.selectedPrinterId))
+                            .buttonStyle(ChipStyle(isSelected: p.id == forge.selectedPrinterId, theme: theme))
                     }
                 }
             }
@@ -509,6 +509,51 @@ struct ForgeView: View {
     private var printCard: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Print").font(.headline)
+
+            if let meta = forge.selectedMeta {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .center, spacing: 12) {
+                        Rectangle()
+                            .fill(theme.accentColor)
+                            .frame(width: 4, height: 24)
+                            .clipShape(.capsule)
+                        Text(meta.project)
+                            .font(.title3.bold())
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        Text("v\(meta.version)")
+                            .font(.system(.callout, design: .monospaced, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(theme.accentColor)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 3)
+                            .background(theme.accentColor.opacity(0.16), in: .rect(cornerRadius: 8))
+                        Spacer(minLength: 0)
+                    }
+                    if let note = meta.note, !note.isEmpty {
+                        Text(note)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .padding(.leading, 16)
+                    }
+                }
+                .padding(.vertical, 10)
+                .padding(.horizontal, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(theme.accentColor.opacity(0.08), in: .rect(cornerRadius: 14))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14)
+                        .strokeBorder(theme.accentColor.opacity(0.28), lineWidth: 1)
+                }
+            } else {
+                Text("No model selected")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+
             VStack(spacing: 10) {
                 factRow("Duration", forge.summary?.minutes.map { "~\($0) min" } ?? "—")
                 Divider()
@@ -609,7 +654,7 @@ struct ForgeView: View {
                                     .padding(.horizontal, 18)
                                     .padding(.vertical, 14)
                                 }
-                                .buttonStyle(ListRowStyle(isSelected: selected))
+                                .buttonStyle(ListRowStyle(isSelected: selected, theme: theme))
                             }
                         }
                         .padding(.horizontal, 10)
@@ -671,7 +716,7 @@ struct ForgeView: View {
                                         .padding(.horizontal, 18)
                                         .padding(.vertical, 14)
                                     }
-                                    .buttonStyle(ListRowStyle(isSelected: selected))
+                                    .buttonStyle(ListRowStyle(isSelected: selected, theme: theme))
                                 }
                             }
                             .padding(.horizontal, 10)
@@ -889,28 +934,26 @@ struct ForgeView: View {
 
 private struct MechanismButton: View {
     let control: MechanismControl
-    let value: Double
     let isRunning: Bool
-    let accentColor: Color
+    let theme: InstrumentTheme
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            if isRunning {
-                Label("\(control.label) · \(control.formattedValue(value))", systemImage: "stop.fill")
-                    .font(.system(.callout, design: .monospaced, weight: .semibold))
-                    .monospacedDigit()
-            } else {
-                Label(
-                    control.label,
-                    systemImage: control.kind == "slide"
-                        ? "arrow.left.and.right"
-                        : "arrow.trianglehead.2.clockwise.rotate.90"
+            HStack(spacing: 8) {
+                Image(
+                    systemName: isRunning
+                        ? "stop.fill"
+                        : (control.kind == "slide"
+                            ? "arrow.left.and.right"
+                            : "arrow.trianglehead.2.clockwise.rotate.90")
                 )
+                .frame(width: 20)
+                Text(control.label)
             }
         }
         .fixedSize(horizontal: true, vertical: false)
-        .buttonStyle(ChipStyle(isSelected: isRunning, accentColor: accentColor))
+        .buttonStyle(ChipStyle(isSelected: isRunning, theme: theme))
     }
 }
 
@@ -938,7 +981,8 @@ private struct InspectView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var touch = RemoteTouch()
     @FocusState private var isCanvasFocused: Bool
-    @State private var showHelp = true
+    @FocusState private var isDrawerPrimaryFocused: Bool
+    @State private var showControls = false
 
     private var preset: LightPreset { LightPreset(rawValue: presetName) ?? .studio }
     private var theme: InstrumentTheme { InstrumentTheme(rawValue: themeName) ?? .dark }
@@ -951,6 +995,22 @@ private struct InspectView: View {
         parts.append("Light: \(preset.label)")
         parts.append(theme.label)
         return parts.joined(separator: " · ")
+    }
+
+    private func openControls() {
+        withAnimation(.easeOut(duration: 0.2)) {
+            showControls = true
+        }
+        isCanvasFocused = false
+        isDrawerPrimaryFocused = true
+    }
+
+    private func closeControls() {
+        withAnimation(.easeOut(duration: 0.2)) {
+            showControls = false
+        }
+        isDrawerPrimaryFocused = false
+        isCanvasFocused = true
     }
 
     var body: some View {
@@ -968,40 +1028,16 @@ private struct InspectView: View {
                 progress: progress,
                 mechanismValues: mechanismValues,
                 showsGrid: showsGrid,
-                labelInset: showHelp ? 196 : 136
+                labelInset: 24
             )
             .ignoresSafeArea()
 
-            VStack(spacing: 0) {
+            if !showControls {
                 Color.clear
                     .contentShape(Rectangle())
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .focusable()
                     .focused($isCanvasFocused)
-
-                if showHelp {
-                    HStack(spacing: 24) {
-                        Label("Swipe: 360° orbit", systemImage: "hand.draw")
-                        Label("Up/Down: zoom", systemImage: "plus.magnifyingglass")
-                        Label("Left/Right: 45°", systemImage: "arrow.left.and.right")
-                        Label("Center: reset", systemImage: "scope")
-                        Label("Down: controls", systemImage: "slider.horizontal.3")
-                    }
-                    .font(.caption)
-                    .foregroundStyle(theme.secondaryText)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 10)
-                    .background(theme.overlaySurface, in: .capsule)
-                    .overlay {
-                        Capsule().strokeBorder(theme.borderColor, lineWidth: 1)
-                    }
-                    .padding(.bottom, 12)
-                    .allowsHitTesting(false)
-                }
-
-                bottomControlBar
-                    .padding(.horizontal, 40)
-                    .padding(.bottom, 28)
             }
         }
         .overlay(alignment: .topLeading) {
@@ -1038,29 +1074,64 @@ private struct InspectView: View {
             .padding(.leading, 40)
             .allowsHitTesting(false)
         }
+        .overlay(alignment: .topTrailing) {
+            if !showControls {
+                Button { openControls() } label: {
+                    Label("Controls", systemImage: "slider.horizontal.3")
+                }
+                .fixedSize(horizontal: true, vertical: false)
+                .buttonStyle(ChipStyle(theme: theme))
+                .padding(.top, 24)
+                .padding(.trailing, 40)
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if !showControls {
+                Text("Swipe: orbit · Click: controls · Menu: close")
+                    .font(.system(.caption2, design: .monospaced, weight: .medium))
+                    .foregroundStyle(theme.secondaryText)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(theme.overlaySurface, in: .capsule)
+                    .overlay {
+                        Capsule().strokeBorder(theme.borderColor, lineWidth: 1)
+                    }
+                    .padding(.bottom, 24)
+                    .padding(.trailing, 40)
+                    .allowsHitTesting(false)
+            }
+        }
+        .overlay(alignment: .trailing) {
+            if showControls {
+                controlsDrawer
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            }
+        }
         .onAppear {
             view = orbit
             isCanvasFocused = true
             touch.onDrag = { step in
-                guard isCanvasFocused else { return }
+                guard isCanvasFocused && !showControls else { return }
                 view.rotate(dx: step.x * 1.6, dy: -step.y * 1.2)
             }
             touch.onClick = { zone in
-                guard isCanvasFocused else { return }
-                withAnimation(.easeInOut(duration: 0.3)) {
-                    switch zone {
-                    case .up: view.zoom(by: 0.75)
-                    case .down: view.zoom(by: 1 / 0.75)
-                    case .left: view.rotate(dx: -.pi / 4, dy: 0)
-                    case .right: view.rotate(dx: .pi / 4, dy: 0)
-                    case .center: view = OrbitState()
-                    }
+                guard isCanvasFocused && !showControls else { return }
+                switch zone {
+                case .center:
+                    openControls()
+                case .up:
+                    withAnimation(.easeInOut(duration: 0.3)) { view.zoom(by: 0.75) }
+                case .down:
+                    withAnimation(.easeInOut(duration: 0.3)) { view.zoom(by: 1 / 0.75) }
+                case .left:
+                    withAnimation(.easeInOut(duration: 0.3)) { view.rotate(dx: -.pi / 4, dy: 0) }
+                case .right:
+                    withAnimation(.easeInOut(duration: 0.3)) { view.rotate(dx: .pi / 4, dy: 0) }
                 }
             }
             touch.start()
         }
         .onDisappear { touch.stop(); orbit = view }
-        .task { try? await Task.sleep(for: .seconds(6)); withAnimation { showHelp = false } }
         .onPlayPauseCommand {
             if assembly?.hasAnimation == true {
                 onTogglePlay()
@@ -1068,77 +1139,213 @@ private struct InspectView: View {
                 presetName = preset.next.rawValue
             }
         }
-        .onExitCommand { dismiss() }
+        .onExitCommand {
+            if showControls {
+                closeControls()
+            } else {
+                dismiss()
+            }
+        }
     }
 
-    private var bottomControlBar: some View {
-        HStack(spacing: 12) {
-            if let asm = assembly, asm.hasPlate || asm.hasAnimation || asm.hasControls {
-                if asm.hasPlate {
-                    Button(viewMode.label) { onTogglePlate() }
-                        .fixedSize(horizontal: true, vertical: false)
-                        .buttonStyle(ChipStyle(isSelected: viewMode == .plate, accentColor: theme.accentColor))
-                }
-                if asm.hasAnimation {
-                    Button { onTogglePlay() } label: {
-                        Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+    private func drawerSectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.system(.caption2, design: .monospaced, weight: .semibold))
+            .tracking(1.6)
+            .foregroundStyle(theme.secondaryText)
+            .padding(.horizontal, 4)
+    }
+
+    private var controlsDrawer: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Rectangle()
+                .fill(theme.accentColor)
+                .frame(height: 3)
+
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    if let asm = assembly, asm.hasPlate {
+                        VStack(alignment: .leading, spacing: 8) {
+                            drawerSectionHeader("MODE")
+                            Button { onTogglePlate() } label: {
+                                HStack(spacing: 8) {
+                                    Label(
+                                        viewMode.label,
+                                        systemImage: viewMode == .plate ? "square.grid.2x2" : "cube.transparent"
+                                    )
+                                    .lineLimit(1)
+                                    Spacer(minLength: 8)
+                                    Text(viewMode == .plate ? "Plate" : "3D")
+                                        .font(.system(.caption, design: .monospaced, weight: .semibold))
+                                        .opacity(0.75)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(DrawerButtonStyle(isSelected: viewMode == .plate, theme: theme))
+                        }
                     }
-                    .fixedSize(horizontal: true, vertical: false)
-                    .buttonStyle(ChipStyle(isSelected: isPlaying, accentColor: theme.accentColor))
-                    Button(speed.label) { speed = speed.next }
-                        .fixedSize(horizontal: true, vertical: false)
-                        .buttonStyle(ChipStyle(accentColor: theme.accentColor))
-                }
-                ForEach(controls) { control in
-                    MechanismButton(
-                        control: control,
-                        value: mechanismValues[control.id] ?? control.defaultValue,
-                        isRunning: runningMechanismId == control.id,
-                        accentColor: theme.accentColor
-                    ) {
-                        onTriggerMechanism(control)
+
+                    if let asm = assembly, asm.hasAnimation {
+                        VStack(alignment: .leading, spacing: 8) {
+                            drawerSectionHeader("PLAYBACK")
+                            Button { onTogglePlay() } label: {
+                                HStack(spacing: 8) {
+                                    Label(
+                                        isPlaying ? "Pause" : "Play",
+                                        systemImage: isPlaying ? "pause.fill" : "play.fill"
+                                    )
+                                    .lineLimit(1)
+                                    Spacer(minLength: 8)
+                                    if let stepCounter {
+                                        Text(stepCounter)
+                                            .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                                            .monospacedDigit()
+                                            .opacity(0.75)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(DrawerButtonStyle(isSelected: isPlaying, theme: theme))
+
+                            Button { speed = speed.next } label: {
+                                HStack(spacing: 8) {
+                                    Label("Speed", systemImage: "gauge.with.needle")
+                                        .lineLimit(1)
+                                    Spacer(minLength: 8)
+                                    Text(speed.label)
+                                        .font(.system(.callout, design: .monospaced, weight: .semibold))
+                                        .monospacedDigit()
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .buttonStyle(DrawerButtonStyle(theme: theme))
+                        }
+                    }
+
+                    if !controls.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            drawerSectionHeader("MECHANISMS")
+                            ForEach(controls) { control in
+                                let val = mechanismValues[control.id] ?? control.defaultValue
+                                let isRunning = runningMechanismId == control.id
+                                Button { onTriggerMechanism(control) } label: {
+                                    HStack(spacing: 8) {
+                                        Label(
+                                            control.label,
+                                            systemImage: isRunning
+                                                ? "stop.fill"
+                                                : (control.kind == "slide"
+                                                    ? "arrow.left.and.right"
+                                                    : "arrow.trianglehead.2.clockwise.rotate.90")
+                                        )
+                                        .lineLimit(1)
+                                        .truncationMode(.tail)
+                                        Spacer(minLength: 8)
+                                        Text(control.formattedValue(val))
+                                            .font(.system(.callout, design: .monospaced, weight: .semibold))
+                                            .monospacedDigit()
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .buttonStyle(DrawerButtonStyle(isSelected: isRunning, theme: theme))
+                            }
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        drawerSectionHeader("VIEW")
+                        Button { presetName = preset.next.rawValue } label: {
+                            HStack(spacing: 8) {
+                                Label("Lighting", systemImage: "sun.max")
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
+                                Text(preset.label)
+                                    .font(.system(.callout, design: .monospaced, weight: .medium))
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(DrawerButtonStyle(theme: theme))
+                        .focused($isDrawerPrimaryFocused)
+
+                        Button { themeName = theme.next.rawValue } label: {
+                            HStack(spacing: 8) {
+                                Label("Theme", systemImage: theme.iconName)
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
+                                Text(theme.label)
+                                    .font(.system(.callout, design: .monospaced, weight: .medium))
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(DrawerButtonStyle(isSelected: theme != .dark, theme: theme))
+
+                        Button { showsGrid.toggle() } label: {
+                            HStack(spacing: 8) {
+                                Label("Grid", systemImage: "grid")
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
+                                Text(showsGrid ? "On" : "Off")
+                                    .font(.system(.callout, design: .monospaced, weight: .medium))
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(DrawerButtonStyle(isSelected: showsGrid, theme: theme))
+
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.3)) { view = OrbitState() }
+                        } label: {
+                            HStack(spacing: 8) {
+                                Label("Reset View", systemImage: "scope")
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(DrawerButtonStyle(theme: theme))
                     }
                 }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 18)
             }
 
-            Spacer(minLength: 12)
+            Rectangle()
+                .fill(theme.borderColor)
+                .frame(height: 1)
 
-            Button { presetName = preset.next.rawValue } label: {
-                Label(preset.label, systemImage: "sun.max")
+            VStack(spacing: 8) {
+                Button { closeControls() } label: {
+                    HStack(spacing: 8) {
+                        Label("Hide Controls", systemImage: "chevron.right.to.line")
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(DrawerButtonStyle(theme: theme))
+
+                Button { dismiss() } label: {
+                    HStack(spacing: 8) {
+                        Label("Exit Full Screen", systemImage: "xmark")
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(DrawerButtonStyle(theme: theme))
             }
-            .fixedSize(horizontal: true, vertical: false)
-            .buttonStyle(ChipStyle(accentColor: theme.accentColor))
-
-            Button { themeName = theme.next.rawValue } label: {
-                Label(theme.label, systemImage: theme.iconName)
-            }
-            .fixedSize(horizontal: true, vertical: false)
-            .buttonStyle(ChipStyle(isSelected: theme != .dark, accentColor: theme.accentColor))
-
-            Button { showsGrid.toggle() } label: { Image(systemName: "grid") }
-                .fixedSize(horizontal: true, vertical: false)
-                .buttonStyle(ChipStyle(isSelected: showsGrid, accentColor: theme.accentColor))
-
-            Button { dismiss() } label: {
-                Label("Close", systemImage: "xmark")
-            }
-            .fixedSize(horizontal: true, vertical: false)
-            .buttonStyle(ChipStyle(accentColor: theme.accentColor))
-
-            Text("Menu")
-                .font(.system(.caption2, design: .monospaced, weight: .semibold))
-                .foregroundStyle(theme.secondaryText)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(theme.badgeBackground, in: .capsule)
-                .fixedSize(horizontal: true, vertical: false)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 16)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 14)
-        .background(theme.overlaySurface, in: .capsule)
+        .frame(width: 340)
+        .frame(maxHeight: .infinity)
+        .background(theme.overlaySurface)
+        .clipShape(.rect(cornerRadius: 20))
         .overlay {
-            Capsule().strokeBorder(theme.borderColor, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 20)
+                .strokeBorder(theme.borderColor, lineWidth: 1)
         }
+        .padding(.vertical, 24)
+        .padding(.trailing, 28)
         .focusSection()
     }
 }
@@ -1171,14 +1378,16 @@ private struct SetupCard: View {
 
 private struct ListRowStyle: ButtonStyle {
     var isSelected = false
+    var theme: InstrumentTheme = .dark
 
     func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration, isSelected: isSelected)
+        StyledBody(configuration: configuration, isSelected: isSelected, theme: theme)
     }
 
     private struct StyledBody: View {
         let configuration: Configuration
         let isSelected: Bool
+        let theme: InstrumentTheme
         @Environment(\.isFocused) private var isFocused
 
         var body: some View {
@@ -1188,13 +1397,13 @@ private struct ListRowStyle: ButtonStyle {
                 .background(
                     isFocused
                         ? Color.white
-                        : (isSelected ? Color.accentColor.opacity(0.22) : Color.white.opacity(0.05)),
+                        : (isSelected ? theme.accentColor.opacity(0.22) : Color.primary.opacity(0.06)),
                     in: .rect(cornerRadius: 14)
                 )
                 .overlay(alignment: .leading) {
                     if isSelected && !isFocused {
                         Capsule()
-                            .fill(Color.accentColor)
+                            .fill(theme.accentColor)
                             .frame(width: 4, height: 24)
                             .padding(.leading, 4)
                     }
@@ -1219,7 +1428,10 @@ private struct ViewerButtonStyle: ButtonStyle {
                 .clipShape(.rect(cornerRadius: 24))
                 .overlay {
                     RoundedRectangle(cornerRadius: 24)
-                        .strokeBorder(isFocused ? Color.white : theme.borderColor, lineWidth: isFocused ? 4 : 1)
+                        .strokeBorder(
+                            isFocused ? (theme.isLight ? theme.accentColor : Color.white) : theme.borderColor,
+                            lineWidth: isFocused ? 4 : 1
+                        )
                 }
                 .scaleEffect(isFocused ? 1.01 : 1)
                 .animation(.easeOut(duration: 0.15), value: isFocused)
@@ -1229,35 +1441,124 @@ private struct ViewerButtonStyle: ButtonStyle {
 
 private struct ChipStyle: ButtonStyle {
     var isSelected = false
-    var accentColor: Color = .accentColor
+    var theme: InstrumentTheme = .dark
+
     func makeBody(configuration: Configuration) -> some View {
-        StyledBody(configuration: configuration, isSelected: isSelected, accentColor: accentColor)
+        StyledBody(configuration: configuration, isSelected: isSelected, theme: theme)
     }
+
     private struct StyledBody: View {
         let configuration: Configuration
         let isSelected: Bool
-        let accentColor: Color
+        let theme: InstrumentTheme
         @Environment(\.isFocused) private var isFocused
+
+        private var foreground: Color {
+            if isFocused {
+                return theme.isLight ? .white : .black
+            }
+            return theme.primaryText
+        }
+
+        private var background: Color {
+            if isFocused {
+                return theme.isLight ? theme.primaryText : .white
+            }
+            if isSelected {
+                return theme.accentColor.opacity(theme.isLight ? 0.22 : 0.28)
+            }
+            return theme.cardSurface
+        }
+
+        private var strokeColor: Color {
+            if isFocused {
+                return theme.accentColor
+            }
+            return isSelected ? theme.accentColor : theme.borderColor
+        }
+
+        private var strokeWidth: CGFloat {
+            if isFocused { return 2 }
+            return isSelected ? 1.5 : 1
+        }
+
         var body: some View {
             configuration.label
-                .font(.callout.weight(isSelected ? .semibold : .regular))
+                .font(.callout.weight(.medium))
                 .lineLimit(1)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
-                .foregroundStyle(isFocused ? Color.black : (isSelected ? accentColor : Color.secondary))
-                .background(
-                    isFocused
-                        ? Color.white
-                        : (isSelected ? accentColor.opacity(0.18) : Color.white.opacity(0.06)),
-                    in: .capsule
-                )
+                .foregroundStyle(foreground)
+                .background(background, in: .capsule)
                 .overlay {
-                    if isSelected && !isFocused {
-                        Capsule()
-                            .strokeBorder(accentColor.opacity(0.45), lineWidth: 1)
-                    }
+                    Capsule()
+                        .strokeBorder(strokeColor, lineWidth: strokeWidth)
                 }
                 .scaleEffect(isFocused ? 1.05 : 1)
+                .shadow(color: isFocused ? .black.opacity(0.3) : .clear, radius: 10, y: 4)
+                .animation(.easeOut(duration: 0.14), value: isFocused)
+        }
+    }
+}
+
+private struct DrawerButtonStyle: ButtonStyle {
+    var isSelected = false
+    var theme: InstrumentTheme = .dark
+
+    func makeBody(configuration: Configuration) -> some View {
+        StyledBody(configuration: configuration, isSelected: isSelected, theme: theme)
+    }
+
+    private struct StyledBody: View {
+        let configuration: Configuration
+        let isSelected: Bool
+        let theme: InstrumentTheme
+        @Environment(\.isFocused) private var isFocused
+
+        private var foreground: Color {
+            if isFocused {
+                return theme.isLight ? .white : .black
+            }
+            return theme.primaryText
+        }
+
+        private var background: Color {
+            if isFocused {
+                return theme.isLight ? theme.primaryText : .white
+            }
+            if isSelected {
+                return theme.accentColor.opacity(theme.isLight ? 0.22 : 0.28)
+            }
+            return theme.cardSurface
+        }
+
+        private var strokeColor: Color {
+            if isFocused {
+                return theme.accentColor
+            }
+            return isSelected ? theme.accentColor : theme.borderColor
+        }
+
+        private var strokeWidth: CGFloat {
+            if isFocused { return 2 }
+            return isSelected ? 1.5 : 1
+        }
+
+        var body: some View {
+            configuration.label
+                .font(.callout.weight(.medium))
+                .lineLimit(1)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .foregroundStyle(foreground)
+                .background(background, in: .rect(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(strokeColor, lineWidth: strokeWidth)
+                }
+                .scaleEffect(isFocused ? 1.02 : 1)
+                .shadow(color: isFocused ? .black.opacity(0.3) : .clear, radius: 8, y: 3)
                 .animation(.easeOut(duration: 0.14), value: isFocused)
         }
     }
