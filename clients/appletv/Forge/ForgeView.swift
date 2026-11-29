@@ -1,18 +1,36 @@
 import SwiftUI
 
+private enum ForgeTab: String, CaseIterable {
+    case inspect, printers
+
+    var label: String {
+        switch self {
+        case .inspect: "Inspect"
+        case .printers: "Printers"
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .inspect: "cube.transparent"
+        case .printers: "printer.fill"
+        }
+    }
+}
+
 struct ForgeView: View {
     @Environment(ForgeStore.self) private var forge
     @AppStorage("forgeLight") private var presetName = LightPreset.studio.rawValue
     @AppStorage("forgeTheme") private var themeName = InstrumentTheme.dark.rawValue
     @AppStorage("forgeShowsGrid") private var showsGrid = true
+    @State private var activeTab: ForgeTab = .inspect
     @State private var orbit = OrbitState()
     @State private var viewMode: ViewMode = .assembly
     @State private var isPlaying = false
     @State private var playbackSpeed: PlaybackSpeed = .normal
     @State private var asmProgress: Float = 1
     @State private var mechanismValues: [String: Double] = [:]
-    @State private var activeControlIndex = 0
-    @State private var isTestingMechanism = false
+    @State private var runningMechanismId: String?
     @State private var inspecting = false
     @State private var revisionText = ""
     @State private var revisionBanner: String?
@@ -21,6 +39,7 @@ struct ForgeView: View {
 
     private var preset: LightPreset { LightPreset(rawValue: presetName) ?? .studio }
     private var theme: InstrumentTheme { InstrumentTheme(rawValue: themeName) ?? .dark }
+    private var isTestingMechanism: Bool { runningMechanismId != nil }
 
     var body: some View {
         ScrollView(.vertical) {
@@ -36,16 +55,17 @@ struct ForgeView: View {
                             .foregroundStyle(.red)
                     }
 
-                    HStack(alignment: .top, spacing: 28) {
+                    switch activeTab {
+                    case .inspect:
                         viewerCard
-                        VStack(spacing: 24) {
+                        libraryCard
+                    case .printers:
+                        HStack(alignment: .top, spacing: 28) {
                             printerCard
                             printCard
                         }
-                        .frame(width: 560)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
                     }
-
-                    libraryCard
                 }
             }
             .padding(.horizontal, 60)
@@ -57,13 +77,11 @@ struct ForgeView: View {
             viewMode = .assembly
             isPlaying = false
             asmProgress = 1
-            isTestingMechanism = false
-            activeControlIndex = 0
+            runningMechanismId = nil
             mechanismValues = [:]
         }
         .onChange(of: forge.assembly) { _, newAssembly in
-            isTestingMechanism = false
-            activeControlIndex = 0
+            runningMechanismId = nil
             if let controls = newAssembly?.controls {
                 mechanismValues = Dictionary(uniqueKeysWithValues: controls.map { ($0.id, $0.defaultValue) })
             } else {
@@ -73,7 +91,7 @@ struct ForgeView: View {
         .onChange(of: viewMode) { _, newMode in
             if newMode == .plate {
                 isPlaying = false
-                isTestingMechanism = false
+                stopRunningMechanism()
             }
         }
         .task(id: isPlaying) {
@@ -86,8 +104,9 @@ struct ForgeView: View {
                 try? await Task.sleep(for: .milliseconds(16))
             }
         }
-        .task(id: isTestingMechanism) {
-            guard isTestingMechanism, let control = activeControl else { return }
+        .task(id: runningMechanismId) {
+            guard let id = runningMechanismId,
+                  let control = controls.first(where: { $0.id == id }) else { return }
             await animateMechanism(control)
         }
         .fullScreenCover(isPresented: $inspecting) {
@@ -95,17 +114,21 @@ struct ForgeView: View {
                 file: forge.modelFile,
                 title: inspectTitle,
                 assembly: forge.assembly,
-                theme: theme,
                 orbit: $orbit,
                 presetName: $presetName,
+                themeName: $themeName,
+                showsGrid: $showsGrid,
                 viewMode: $viewMode,
                 isPlaying: $isPlaying,
                 speed: $playbackSpeed,
                 progress: $asmProgress,
                 mechanismValues: mechanismValues,
+                runningMechanismId: runningMechanismId,
                 activeMechanismReadout: isTestingMechanism ? activeControlReadout : nil,
                 stepCounter: activeStepCounter,
-                showsGrid: showsGrid
+                onTogglePlate: togglePlateMode,
+                onTogglePlay: togglePlayback,
+                onTriggerMechanism: triggerMechanism
             )
             .environment(forge)
         }
@@ -128,10 +151,25 @@ struct ForgeView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 20) {
             Text("Forge").font(.largeTitle.bold())
+            if !forge.needsSetup {
+                HStack(spacing: 12) {
+                    ForEach(ForgeTab.allCases, id: \.self) { tab in
+                        Button {
+                            activeTab = tab
+                        } label: {
+                            Label(tab.label, systemImage: tab.iconName)
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                        .buttonStyle(ChipStyle(isSelected: activeTab == tab, accentColor: theme.accentColor))
+                    }
+                }
+                .focusSection()
+            }
             healthPill
             Spacer(minLength: 16)
             if !forge.needsSetup {
                 Button("Hub settings") { forge.resetConnection() }
+                    .fixedSize(horizontal: true, vertical: false)
                     .buttonStyle(ChipStyle())
             }
         }
@@ -154,10 +192,42 @@ struct ForgeView: View {
             .background(color.opacity(0.16), in: .capsule)
     }
 
-    // MARK: - Top Hero: Full-Size 3D Viewer + Printer / Print
+    // MARK: - Top Hero: Full-Width 3D Viewer
 
     private var viewerCard: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if let meta = forge.selectedMeta {
+                HStack(alignment: .center, spacing: 14) {
+                    Rectangle()
+                        .fill(theme.accentColor)
+                        .frame(width: 4, height: 24)
+                        .clipShape(.capsule)
+                    Text(meta.project)
+                        .font(.title3.bold())
+                        .foregroundStyle(theme.primaryText)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Text("v\(meta.version)")
+                        .font(.system(.callout, design: .monospaced, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(theme.accentColor)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .background(theme.accentColor.opacity(0.14), in: .rect(cornerRadius: 8))
+                    if let note = meta.note, !note.isEmpty {
+                        Text("·")
+                            .foregroundStyle(theme.secondaryText)
+                        Text(note)
+                            .font(.callout)
+                            .foregroundStyle(theme.secondaryText)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 4)
+            }
+
             Button { inspecting = forge.modelFile != nil } label: {
                 ZStack {
                     theme.viewportBackground
@@ -194,48 +264,6 @@ struct ForgeView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 580)
-                .overlay(alignment: .topLeading) {
-                    if let meta = forge.selectedMeta {
-                        HStack(spacing: 0) {
-                            Rectangle()
-                                .fill(theme.accentColor)
-                                .frame(width: 4)
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack(spacing: 10) {
-                                    Text(meta.project)
-                                        .font(.headline)
-                                        .foregroundStyle(theme.primaryText)
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
-                                    Text("v\(meta.version)")
-                                        .font(.system(.caption, design: .monospaced, weight: .semibold))
-                                        .monospacedDigit()
-                                        .foregroundStyle(theme.accentColor)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 3)
-                                        .background(theme.accentColor.opacity(0.14), in: .rect(cornerRadius: 6))
-                                }
-                                if let note = meta.note, !note.isEmpty {
-                                    Text(note)
-                                        .font(.caption)
-                                        .foregroundStyle(theme.secondaryText)
-                                        .lineLimit(1)
-                                        .truncationMode(.tail)
-                                }
-                            }
-                            .padding(.horizontal, 18)
-                            .padding(.vertical, 12)
-                        }
-                        .frame(maxWidth: 720, alignment: .leading)
-                        .background(theme.overlaySurface)
-                        .clipShape(.rect(cornerRadius: 14))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 14)
-                                .strokeBorder(theme.borderColor, lineWidth: 1)
-                        }
-                        .padding(20)
-                    }
-                }
                 .overlay(alignment: .bottomTrailing) {
                     if forge.modelFile != nil {
                         Label("Full screen", systemImage: "arrow.up.left.and.arrow.down.right")
@@ -256,59 +284,28 @@ struct ForgeView: View {
             HStack(spacing: 12) {
                 if let asm = forge.assembly, asm.hasPlate || asm.hasAnimation || asm.hasControls {
                     if asm.hasPlate {
-                        Button(viewMode.label) {
-                            viewMode = viewMode == .assembly ? .plate : .assembly
-                            if viewMode == .plate {
-                                isPlaying = false
-                                isTestingMechanism = false
-                            }
-                        }
-                        .buttonStyle(ChipStyle(isSelected: viewMode == .plate, accentColor: theme.accentColor))
+                        Button(viewMode.label) { togglePlateMode() }
+                            .fixedSize(horizontal: true, vertical: false)
+                            .buttonStyle(ChipStyle(isSelected: viewMode == .plate, accentColor: theme.accentColor))
                     }
                     if asm.hasAnimation {
-                        Button {
-                            if viewMode == .plate { viewMode = .assembly }
-                            isTestingMechanism = false
-                            if !isPlaying && asmProgress >= 0.99 { asmProgress = 0 }
-                            isPlaying.toggle()
-                        } label: {
+                        Button { togglePlayback() } label: {
                             Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                         }
+                        .fixedSize(horizontal: true, vertical: false)
                         .buttonStyle(ChipStyle(isSelected: isPlaying, accentColor: theme.accentColor))
                         Button(playbackSpeed.label) { playbackSpeed = playbackSpeed.next }
+                            .fixedSize(horizontal: true, vertical: false)
                             .buttonStyle(ChipStyle(accentColor: theme.accentColor))
                     }
-                    if !controls.isEmpty {
-                        Button {
-                            if isTestingMechanism {
-                                isTestingMechanism = false
-                                if let control = activeControl {
-                                    mechanismValues[control.id] = control.defaultValue
-                                }
-                            } else {
-                                viewMode = .assembly
-                                isPlaying = false
-                                asmProgress = 1
-                                isTestingMechanism = true
-                            }
-                        } label: {
-                            Label(
-                                isTestingMechanism ? (activeControlReadout ?? "Testing…") : "Test Mechanism",
-                                systemImage: isTestingMechanism ? "stop.fill" : "gearshape.2.fill"
-                            )
-                            .font(isTestingMechanism ? .system(.callout, design: .monospaced, weight: .semibold) : .callout)
-                            .monospacedDigit()
-                        }
-                        .buttonStyle(ChipStyle(isSelected: isTestingMechanism, accentColor: theme.accentColor))
-                        if controls.count > 1, let control = activeControl {
-                            Button(control.label) {
-                                if isTestingMechanism {
-                                    isTestingMechanism = false
-                                    mechanismValues[control.id] = control.defaultValue
-                                }
-                                activeControlIndex = (activeControlIndex + 1) % controls.count
-                            }
-                            .buttonStyle(ChipStyle(accentColor: theme.accentColor))
+                    ForEach(controls) { control in
+                        MechanismButton(
+                            control: control,
+                            value: mechanismValues[control.id] ?? control.defaultValue,
+                            isRunning: runningMechanismId == control.id,
+                            accentColor: theme.accentColor
+                        ) {
+                            triggerMechanism(control)
                         }
                     }
                 }
@@ -316,12 +313,15 @@ struct ForgeView: View {
                 Button { presetName = preset.next.rawValue } label: {
                     Label(preset.label, systemImage: "sun.max")
                 }
+                .fixedSize(horizontal: true, vertical: false)
                 .buttonStyle(ChipStyle(accentColor: theme.accentColor))
                 Button { themeName = theme.next.rawValue } label: {
                     Label(theme.label, systemImage: theme.iconName)
                 }
+                .fixedSize(horizontal: true, vertical: false)
                 .buttonStyle(ChipStyle(isSelected: theme != .dark, accentColor: theme.accentColor))
                 Button { showsGrid.toggle() } label: { Image(systemName: "grid") }
+                    .fixedSize(horizontal: true, vertical: false)
                     .buttonStyle(ChipStyle(isSelected: showsGrid, accentColor: theme.accentColor))
             }
             .focusSection()
@@ -736,14 +736,53 @@ struct ForgeView: View {
     }
 
     private var activeControl: MechanismControl? {
-        guard !controls.isEmpty else { return nil }
-        return controls[activeControlIndex % controls.count]
+        if let id = runningMechanismId,
+           let running = controls.first(where: { $0.id == id }) {
+            return running
+        }
+        return controls.first
     }
 
     private var activeControlReadout: String? {
         guard let control = activeControl else { return nil }
         let value = mechanismValues[control.id] ?? control.defaultValue
         return "\(control.label) · \(control.formattedValue(value))"
+    }
+
+    private func togglePlateMode() {
+        viewMode = viewMode == .assembly ? .plate : .assembly
+        if viewMode == .plate {
+            isPlaying = false
+            stopRunningMechanism()
+        }
+    }
+
+    private func togglePlayback() {
+        if viewMode == .plate { viewMode = .assembly }
+        stopRunningMechanism()
+        if !isPlaying && asmProgress >= 0.99 { asmProgress = 0 }
+        isPlaying.toggle()
+    }
+
+    private func stopRunningMechanism() {
+        if let prevId = runningMechanismId,
+           let prevControl = controls.first(where: { $0.id == prevId }) {
+            mechanismValues[prevId] = prevControl.defaultValue
+        }
+        runningMechanismId = nil
+    }
+
+    private func triggerMechanism(_ control: MechanismControl) {
+        if runningMechanismId == control.id {
+            runningMechanismId = nil
+            mechanismValues[control.id] = control.defaultValue
+        } else {
+            stopRunningMechanism()
+            viewMode = .assembly
+            isPlaying = false
+            asmProgress = 1
+            runningMechanismId = control.id
+        }
     }
 
     private var activeStep: AssemblyStep? {
@@ -799,33 +838,39 @@ struct ForgeView: View {
 
     @MainActor
     private func animateMechanism(_ control: MechanismControl) async {
+        func isStillActive() -> Bool {
+            !Task.isCancelled && runningMechanismId == control.id
+        }
+
         func glide(from start: Double, to end: Double, duration: Double) async -> Bool {
             guard abs(end - start) > 1e-6 else {
                 mechanismValues[control.id] = end
-                return !Task.isCancelled && isTestingMechanism
+                return isStillActive()
             }
             let frames = max(1, Int((duration * 60).rounded()))
             for frame in 1...frames {
-                guard !Task.isCancelled && isTestingMechanism else { return false }
+                guard isStillActive() else { return false }
                 let t = Double(frame) / Double(frames)
                 let eased = t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
                 mechanismValues[control.id] = start + (end - start) * eased
                 try? await Task.sleep(for: .milliseconds(16))
             }
             mechanismValues[control.id] = end
-            return !Task.isCancelled && isTestingMechanism
+            return isStillActive()
         }
 
         let start = mechanismValues[control.id] ?? control.defaultValue
         if await glide(from: start, to: control.min, duration: 0.35),
            await glide(from: control.min, to: control.max, duration: 1.6) {
             try? await Task.sleep(for: .milliseconds(350))
-            if !Task.isCancelled && isTestingMechanism {
+            if isStillActive() {
                 _ = await glide(from: control.max, to: control.defaultValue, duration: 1.4)
             }
         }
         mechanismValues[control.id] = control.defaultValue
-        isTestingMechanism = false
+        if runningMechanismId == control.id {
+            runningMechanismId = nil
+        }
     }
 
     private var inspectTitle: String {
@@ -842,29 +887,62 @@ struct ForgeView: View {
     }
 }
 
+private struct MechanismButton: View {
+    let control: MechanismControl
+    let value: Double
+    let isRunning: Bool
+    let accentColor: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            if isRunning {
+                Label("\(control.label) · \(control.formattedValue(value))", systemImage: "stop.fill")
+                    .font(.system(.callout, design: .monospaced, weight: .semibold))
+                    .monospacedDigit()
+            } else {
+                Label(
+                    control.label,
+                    systemImage: control.kind == "slide"
+                        ? "arrow.left.and.right"
+                        : "arrow.trianglehead.2.clockwise.rotate.90"
+                )
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .buttonStyle(ChipStyle(isSelected: isRunning, accentColor: accentColor))
+    }
+}
+
 private struct InspectView: View {
     let file: URL?
     let title: String
     let assembly: AssemblySpec?
-    let theme: InstrumentTheme
     @Binding var orbit: OrbitState
     @Binding var presetName: String
+    @Binding var themeName: String
+    @Binding var showsGrid: Bool
     @Binding var viewMode: ViewMode
     @Binding var isPlaying: Bool
     @Binding var speed: PlaybackSpeed
     @Binding var progress: Float
     let mechanismValues: [String: Double]
+    let runningMechanismId: String?
     let activeMechanismReadout: String?
     let stepCounter: String?
-    let showsGrid: Bool
+    let onTogglePlate: () -> Void
+    let onTogglePlay: () -> Void
+    let onTriggerMechanism: (MechanismControl) -> Void
 
     @State private var view = OrbitState()
     @Environment(\.dismiss) private var dismiss
     @State private var touch = RemoteTouch()
-    @FocusState private var focused: Bool
+    @FocusState private var isCanvasFocused: Bool
     @State private var showHelp = true
 
     private var preset: LightPreset { LightPreset(rawValue: presetName) ?? .studio }
+    private var theme: InstrumentTheme { InstrumentTheme(rawValue: themeName) ?? .dark }
+    private var controls: [MechanismControl] { assembly?.controls ?? [] }
 
     private var statusLine: String {
         var parts = [viewMode.label]
@@ -890,9 +968,41 @@ private struct InspectView: View {
                 progress: progress,
                 mechanismValues: mechanismValues,
                 showsGrid: showsGrid,
-                labelInset: showHelp ? 140 : 50
+                labelInset: showHelp ? 196 : 136
             )
             .ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .focusable()
+                    .focused($isCanvasFocused)
+
+                if showHelp {
+                    HStack(spacing: 24) {
+                        Label("Swipe: 360° orbit", systemImage: "hand.draw")
+                        Label("Up/Down: zoom", systemImage: "plus.magnifyingglass")
+                        Label("Left/Right: 45°", systemImage: "arrow.left.and.right")
+                        Label("Center: reset", systemImage: "scope")
+                        Label("Down: controls", systemImage: "slider.horizontal.3")
+                    }
+                    .font(.caption)
+                    .foregroundStyle(theme.secondaryText)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 10)
+                    .background(theme.overlaySurface, in: .capsule)
+                    .overlay {
+                        Capsule().strokeBorder(theme.borderColor, lineWidth: 1)
+                    }
+                    .padding(.bottom, 12)
+                    .allowsHitTesting(false)
+                }
+
+                bottomControlBar
+                    .padding(.horizontal, 40)
+                    .padding(.bottom, 28)
+            }
         }
         .overlay(alignment: .topLeading) {
             HStack(spacing: 0) {
@@ -924,32 +1034,19 @@ private struct InspectView: View {
                 RoundedRectangle(cornerRadius: 14)
                     .strokeBorder(theme.borderColor, lineWidth: 1)
             }
+            .padding(.top, 24)
+            .padding(.leading, 40)
+            .allowsHitTesting(false)
         }
-        .overlay(alignment: .bottom) {
-            if showHelp {
-                HStack(spacing: 28) {
-                    Label("Swipe: 360° orbit", systemImage: "hand.draw")
-                    Label("Up/Down: zoom", systemImage: "plus.magnifyingglass")
-                    Label("Left/Right: 45°", systemImage: "arrow.left.and.right")
-                    Label("Center: reset", systemImage: "scope")
-                    Label(assembly?.hasAnimation == true ? "Play/Pause: anatomy" : "Play/Pause: light", systemImage: "playpause")
-                }
-                .font(.callout)
-                .foregroundStyle(theme.primaryText)
-                .padding(.horizontal, 32).padding(.vertical, 16)
-                .background(theme.overlaySurface, in: .capsule)
-                .overlay {
-                    Capsule().strokeBorder(theme.borderColor, lineWidth: 1)
-                }
-            }
-        }
-        .focusable()
-        .focused($focused)
         .onAppear {
             view = orbit
-            focused = true
-            touch.onDrag = { step in view.rotate(dx: step.x * 1.6, dy: -step.y * 1.2) }
+            isCanvasFocused = true
+            touch.onDrag = { step in
+                guard isCanvasFocused else { return }
+                view.rotate(dx: step.x * 1.6, dy: -step.y * 1.2)
+            }
             touch.onClick = { zone in
+                guard isCanvasFocused else { return }
                 withAnimation(.easeInOut(duration: 0.3)) {
                     switch zone {
                     case .up: view.zoom(by: 0.75)
@@ -966,14 +1063,83 @@ private struct InspectView: View {
         .task { try? await Task.sleep(for: .seconds(6)); withAnimation { showHelp = false } }
         .onPlayPauseCommand {
             if assembly?.hasAnimation == true {
-                if viewMode == .plate { viewMode = .assembly }
-                if !isPlaying && progress >= 0.99 { progress = 0 }
-                isPlaying.toggle()
+                onTogglePlay()
             } else {
                 presetName = preset.next.rawValue
             }
         }
         .onExitCommand { dismiss() }
+    }
+
+    private var bottomControlBar: some View {
+        HStack(spacing: 12) {
+            if let asm = assembly, asm.hasPlate || asm.hasAnimation || asm.hasControls {
+                if asm.hasPlate {
+                    Button(viewMode.label) { onTogglePlate() }
+                        .fixedSize(horizontal: true, vertical: false)
+                        .buttonStyle(ChipStyle(isSelected: viewMode == .plate, accentColor: theme.accentColor))
+                }
+                if asm.hasAnimation {
+                    Button { onTogglePlay() } label: {
+                        Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .buttonStyle(ChipStyle(isSelected: isPlaying, accentColor: theme.accentColor))
+                    Button(speed.label) { speed = speed.next }
+                        .fixedSize(horizontal: true, vertical: false)
+                        .buttonStyle(ChipStyle(accentColor: theme.accentColor))
+                }
+                ForEach(controls) { control in
+                    MechanismButton(
+                        control: control,
+                        value: mechanismValues[control.id] ?? control.defaultValue,
+                        isRunning: runningMechanismId == control.id,
+                        accentColor: theme.accentColor
+                    ) {
+                        onTriggerMechanism(control)
+                    }
+                }
+            }
+
+            Spacer(minLength: 12)
+
+            Button { presetName = preset.next.rawValue } label: {
+                Label(preset.label, systemImage: "sun.max")
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .buttonStyle(ChipStyle(accentColor: theme.accentColor))
+
+            Button { themeName = theme.next.rawValue } label: {
+                Label(theme.label, systemImage: theme.iconName)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .buttonStyle(ChipStyle(isSelected: theme != .dark, accentColor: theme.accentColor))
+
+            Button { showsGrid.toggle() } label: { Image(systemName: "grid") }
+                .fixedSize(horizontal: true, vertical: false)
+                .buttonStyle(ChipStyle(isSelected: showsGrid, accentColor: theme.accentColor))
+
+            Button { dismiss() } label: {
+                Label("Close", systemImage: "xmark")
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .buttonStyle(ChipStyle(accentColor: theme.accentColor))
+
+            Text("Menu")
+                .font(.system(.caption2, design: .monospaced, weight: .semibold))
+                .foregroundStyle(theme.secondaryText)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(theme.badgeBackground, in: .capsule)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+        .background(theme.overlaySurface, in: .capsule)
+        .overlay {
+            Capsule().strokeBorder(theme.borderColor, lineWidth: 1)
+        }
+        .focusSection()
     }
 }
 
