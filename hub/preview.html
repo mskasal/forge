@@ -513,7 +513,7 @@ function updateAnatomyCard() {
            ${base.fit_badge ? `<span class="anat-badge">${esc(base.fit_badge)}</span>` : ""}
          </div>
          ${base.note ? `<div class="anat-note">${esc(base.note)}</div>` : ""}`
-      : `<div class="anat-head"><span class="anat-title">Assembly</span></div>
+      : `<div class="anat-head"><span class="anat-title">Anatomy</span></div>
          <div class="anat-note">Exploded — play or scrub timeline to inspect step notes.</div>`;
   } else if (!anims.length) {
     key = "static";
@@ -529,7 +529,7 @@ function updateAnatomyCard() {
     key = "assembled";
     if (key === lastStepKey) return;
     html = `
-      <div class="anat-head"><span class="anat-title">Assembly</span></div>
+      <div class="anat-head"><span class="anat-title">Anatomy</span></div>
       <div class="anat-note">Assembled — play or scrub timeline to inspect step notes.</div>`;
   }
   lastStepKey = key;
@@ -768,9 +768,11 @@ function applyTransforms() {
     const asmPos = _tmpV.copy(b.basePos).sub(_tmpPivot).applyQuaternion(_tmpQ).add(_tmpPivot).add(_tmpSlide);
     const asmQuat = _tmpQ.clone().multiply(b.baseQuat);
 
-    // 1b. Apply interactive mechanism controls targeting this part (CAD Z-up mm)
-    for (const mc of mechControls) {
-      if (mc.target === b) applyCadMechanismControl(asmPos, asmQuat, mc.ctrl, mc.value);
+    // 1b. Apply interactive mechanism controls only when assembled in Anatomy mode (matches Apple TV)
+    if (asmProgress >= 0.999) {
+      for (const mc of mechControls) {
+        if (mc.target === b) applyCadMechanismControl(asmPos, asmQuat, mc.ctrl, mc.value);
+      }
     }
 
     // 2. Blend toward Print Plate pose when plateBlend > 0
@@ -791,8 +793,10 @@ function applyTransforms() {
   for (const t of extraMechTargets) {
     _tmpV.copy(t.basePos);
     _tmpQ.copy(t.baseQuat);
-    for (const mc of mechControls) {
-      if (mc.target === t) applyCadMechanismControl(_tmpV, _tmpQ, mc.ctrl, mc.value);
+    if (viewMode === "assembly" && asmProgress >= 0.999) {
+      for (const mc of mechControls) {
+        if (mc.target === t) applyCadMechanismControl(_tmpV, _tmpQ, mc.ctrl, mc.value);
+      }
     }
     t.node.position.copy(_tmpV);
     t.node.quaternion.copy(_tmpQ);

@@ -274,6 +274,23 @@ def test_write_assembly_v2_omits_optional_sections_and_rejects_unknown_control_p
             controls=[{"id": "c2", "label": "Missing", "part": "missing"}],
         )
 
+    with pytest.raises(ValueError, match="Duplicate MechanismControl id"):
+        assembly.write_assembly(
+            tmp_path,
+            [assembly.AssemblyStep(part="body", step=1)],
+            controls=[
+                assembly.MechanismControl(id="dup", label="First", part="body"),
+                assembly.MechanismControl(id="dup", label="Second", part="body"),
+            ],
+        )
+
+    with pytest.raises(ValueError, match="kind must be"):
+        assembly.write_assembly(
+            tmp_path,
+            [assembly.AssemblyStep(part="body", step=1)],
+            controls=[{"id": "bad", "label": "Bad", "part": "body", "kind": "spin"}],
+        )
+
 
 def test_wait_revision_claims_oldest_queued_item(monkeypatch):
     calls: list[tuple[str, str, dict | None]] = []

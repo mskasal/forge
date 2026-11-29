@@ -278,13 +278,34 @@ def write_assembly(
 
     if controls is not None:
         step_parts = {str(d["part"]) for d in serialized}
+        seen_ids: set[str] = set()
         serialized_controls: list[dict[str, Any]] = []
         for ctrl in controls:
-            cd = ctrl.to_dict() if isinstance(ctrl, MechanismControl) else dict(ctrl)
-            if step_parts and cd.get("part") not in step_parts:
+            if isinstance(ctrl, MechanismControl):
+                obj = ctrl
+            else:
+                raw = dict(ctrl)
+                obj = MechanismControl(
+                    id=str(raw.get("id", "")),
+                    label=str(raw.get("label", "")),
+                    part=str(raw.get("part", "")),
+                    kind=str(raw.get("kind", "rotate")),
+                    axis=tuple(raw.get("axis", (1.0, 0.0, 0.0))),  # type: ignore[arg-type]
+                    pivot_mm=tuple(raw.get("pivot_mm", (0.0, 0.0, 0.0))),  # type: ignore[arg-type]
+                    min=float(raw.get("min", 0.0)),
+                    max=float(raw.get("max", 90.0)),
+                    default=float(raw.get("default", 0.0)),
+                    unit=raw.get("unit"),
+                    note=raw.get("note"),
+                )
+            if obj.id in seen_ids:
+                raise ValueError(f"Duplicate MechanismControl id: {obj.id!r}")
+            seen_ids.add(obj.id)
+            cd = obj.to_dict()
+            if step_parts and cd["part"] not in step_parts:
                 raise ValueError(
-                    f"MechanismControl {cd.get('id', '?')!r} references unknown part "
-                    f"{cd.get('part')!r}; known parts: {sorted(step_parts)}"
+                    f"MechanismControl {cd['id']!r} references unknown part "
+                    f"{cd['part']!r}; known parts: {sorted(step_parts)}"
                 )
             serialized_controls.append(cd)
         spec["controls"] = serialized_controls
