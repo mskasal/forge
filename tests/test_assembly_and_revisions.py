@@ -345,3 +345,47 @@ def test_wait_revision_receives_live_sse_event(monkeypatch):
     rev = revisions.wait_revision("case", timeout=5.0)
     assert rev["id"] == "abc123"
     assert rev["prompt"] == "thicker lid"
+
+
+def test_hub_bulk_delete_projects_globs_dry_run_and_versions(monkeypatch):
+    from forge import hub
+
+    calls: list[tuple[str, str]] = []
+    projects = [
+        {"name": "test-a", "latest": 2, "versions": 2},
+        {"name": "test-b", "latest": 1, "versions": 1},
+        {"name": "prod-box", "latest": 3, "versions": 3},
+    ]
+
+    def fake_request(method: str, path: str, body=None, ctype=None):
+        calls.append((method, path))
+        if method == "GET" and path == "/projects":
+            return projects
+        if method == "DELETE" and path.startswith("/projects/"):
+            return {"deleted": True, "versions_removed": 1, "version": 1}
+        raise AssertionError(f"Unexpected call: {method} {path}")
+
+    monkeypatch.setattr(hub, "_request", fake_request)
+
+    # Dry run does not send DELETE
+    assert hub.delete_projects(["test-*"], dry_run=True) == []
+    assert all(m == "GET" for m, _ in calls)
+
+    # Glob bulk delete with yes=True deletes test-a and test-b, never prod-box
+    calls.clear()
+    res = hub.delete_projects(["test-*"], yes=True)
+    assert len(res) == 2
+    assert ("DELETE", "/projects/test-a") in calls
+    assert ("DELETE", "/projects/test-b") in calls
+    assert ("DELETE", "/projects/prod-box") not in calls
+
+    # Specific versions on a single project
+    calls.clear()
+    res_v = hub.delete_projects(["prod-box"], versions=["v1", "2"], yes=True)
+    assert len(res_v) == 2
+    assert ("DELETE", "/projects/prod-box/versions/1") in calls
+    assert ("DELETE", "/projects/prod-box/versions/2") in calls
+
+    # --version with multiple matched projects is rejected
+    with pytest.raises(SystemExit):
+        hub.delete_projects(["test-*"], versions=["1"], yes=True)

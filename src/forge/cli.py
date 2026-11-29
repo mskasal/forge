@@ -143,6 +143,12 @@ def main() -> None:
     p = sub.add_parser("list", help="list projects or versions of a project on the Hub")
     p.add_argument("project", nargs="?")
 
+    p = sub.add_parser("delete", help="delete one or more projects (or versions) from the Hub")
+    p.add_argument("targets", nargs="+", help="project name(s) or glob pattern(s), e.g. 'test-*'")
+    p.add_argument("--version", "-v", dest="versions", nargs="+", help="delete specific version(s) of a single project")
+    p.add_argument("-y", "--yes", action="store_true", help="skip interactive confirmation")
+    p.add_argument("--dry-run", action="store_true", help="preview what would be deleted without deleting")
+
     sub.add_parser("status", help="show status of all configured printers on the Hub")
 
     p = sub.add_parser("print", help="start a print with the owner's single-use print code")
@@ -195,6 +201,8 @@ def main() -> None:
         hub.push(args.name, args.note, args.color, args.plate, preview=args.preview, force=args.force)
     elif args.cmd == "list":
         hub.list_projects(args.project)
+    elif args.cmd == "delete":
+        hub.delete_projects(args.targets, versions=args.versions, yes=args.yes, dry_run=args.dry_run)
     elif args.cmd == "status":
         status()
     elif args.cmd == "print":

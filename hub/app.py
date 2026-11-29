@@ -50,7 +50,7 @@ PROJECT_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 FILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 ALLOWED_EXT = {".step", ".stp", ".stl", ".3mf", ".png", ".glb", ".usdz", ".py"}
 ALLOWED_EXACT = {"report.json", "assembly.json"}
-CAPABILITIES = ["report", "multi_printer", "assembly", "revisions"]
+CAPABILITIES = ["report", "multi_printer", "assembly", "revisions", "delete"]
 
 OWNER = os.environ.get("FORGE_OWNER_ROLE") or str(_HUB_SECTION.get("owner_role") or "owner")
 TRUSTED = {OWNER, "appletv"}
@@ -346,6 +346,33 @@ async def upload(
 @app.get("/projects/{project}/versions/{version}")
 def get_version(project: str, version: str, _: str = Depends(auth)):
     return read_meta(version_dir(project, version))
+
+
+@app.delete("/projects/{project}")
+def delete_project(project: str, _: str = Depends(writer)):
+    pdir = project_dir(project)
+    vs = versions(pdir)
+    if not pdir.is_dir() or not vs:
+        raise HTTPException(404, "Project not found")
+    shutil.rmtree(pdir)
+    rev_file = DATA / "revisions" / f"{project}.json"
+    if rev_file.is_file():
+        rev_file.unlink(missing_ok=True)
+    publish({"type": "deleted", "project": project})
+    return {"deleted": True, "project": project, "versions_removed": len(vs)}
+
+
+@app.delete("/projects/{project}/versions/{version}")
+def delete_version(project: str, version: str, _: str = Depends(writer)):
+    pdir = project_dir(project)
+    vdir = version_dir(project, version)
+    n = int(vdir.name[1:])
+    shutil.rmtree(vdir)
+    remaining = versions(pdir)
+    if not remaining and pdir.is_dir():
+        shutil.rmtree(pdir, ignore_errors=True)
+    publish({"type": "deleted", "project": project, "version": n})
+    return {"deleted": True, "project": project, "version": n, "remaining_versions": len(remaining)}
 
 
 @app.get("/projects/{project}/versions/{version}/files/{name}")
